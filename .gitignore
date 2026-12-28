@@ -18,6 +18,10 @@ versions.tmp.json
 # Test runner output
 tests/.out/
 
+# Scratch files of tools/sync-gitee.mjs and the Gitee mirror workflow
+.gitee-sync/
+.gitee-assets/
+
 # logs
 *.log
 

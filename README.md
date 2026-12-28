@@ -43,6 +43,7 @@ npm test          # protocol, client and importer tests against a mock pen
 
 - **CI** (`.github/workflows/ci.yml`) runs on every push to `main` and on pull requests: installs dependencies, checks the release metadata (versions, `versions.json`, release notes), type-checks, runs the unit tests, builds the production bundle and verifies that the generated `main.js` parses.
 - **Release** (`.github/workflows/release.yml`) runs when `manifest.json` or `CHANGELOG.md` is pushed to `main`. If the version in `manifest.json` has no tag yet, it updates `versions.json`, runs the same checks and build as CI, tags the commit, attests the build provenance and creates a GitHub Release with `main.js`, `manifest.json` and `styles.css`. The release body is the `## <version>` section of `CHANGELOG.md`.
+- **Gitee mirror sync** (`.github/workflows/sync-gitee.yml` + `tools/sync-gitee.mjs`) runs after the Release workflow finishes (or manually via `workflow_dispatch` with a tag to backfill an older release): it mirrors branches, tags, the release notes and the three assets (`main.js`, `manifest.json`, `styles.css`) to `gitee.com/northern_bank/WeScan`. GitHub stays the single source of truth; the script only writes to Gitee and never deletes a Gitee branch or tag (the one exception is an attachment whose size changed, which is deleted and re-uploaded because the Gitee API has no "replace attachment" call). The workflow is separate from the release job, so a Gitee outage never affects a GitHub Release. Before first use, create an empty repository of the same name on Gitee and add a `GITEE_TOKEN` secret (Gitee personal access token with the `projects` scope) under *Settings → Secrets and variables → Actions* in the GitHub repository.
 
 To release a new version:
 
@@ -170,7 +171,7 @@ The pen speaks a plain TCP protocol on port 12345; it does not advertise itself 
 - `src/view/`, `src/modals/`, `src/settingsTab.ts` — UI.
 - `src/i18n.ts` — English and Chinese strings; the language follows Obsidian's UI language.
 - `tests/` — protocol vectors, a mock pen server, client and importer tests.
-- `tools/` — release metadata check (`check-release.mjs`) and release-notes extraction (`release-notes.mjs`), used by CI and the release workflow.
+- `tools/` — release metadata check (`check-release.mjs`), release-notes extraction (`release-notes.mjs`) and Gitee mirror sync (`sync-gitee.mjs`), used by CI and the workflows; `sync-gitee.mjs` supports `DRY_RUN=true` for a local trial run.
 
 Commits and pull requests are welcome. Please run `npm run check:release`, `npm test` and `npm run build` before opening a PR (CI runs the same checks).
 
