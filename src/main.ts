@@ -233,7 +233,9 @@ export default class WeScanPlugin extends Plugin implements ImporterHost {
 			leaf = workspace.getLeaf("tab");
 			await leaf.setViewState({ type: VIEW_TYPE_WESCAN_MANAGER, active: true });
 		}
-		await workspace.revealLeaf(leaf);
+		// setActiveLeaf works back to Obsidian 0.16; revealLeaf needs 1.7.2 and
+		// our minAppVersion is still 1.6.6.
+		workspace.setActiveLeaf(leaf, { focus: true });
 		const view = leaf.view;
 		if (view instanceof ManagerView) {
 			await view.refresh();
@@ -397,7 +399,7 @@ export default class WeScanPlugin extends Plugin implements ImporterHost {
 				onProgress?.(i + 1, tasks.length, this.displayTitle(task.type, task.item));
 				try {
 					if (task.type === 0) {
-						await this.importer.importExcerpt(task.item as ExcerptItem);
+						await this.importer.importExcerpt(task.item);
 						summary.excerpts += 1;
 					} else if (task.type === 1) {
 						await this.importer.importVocabulary(task.item as VocabularyItem, {
@@ -418,7 +420,7 @@ export default class WeScanPlugin extends Plugin implements ImporterHost {
 							await client.connect();
 						}
 						const activeClient = client;
-						await this.importer.importRecording(task.item as RecordingItem, (id, filePath, expectedSize) =>
+						await this.importer.importRecording(task.item, (id, filePath, expectedSize) =>
 							activeClient.download(id, filePath, expectedSize),
 						);
 						summary.recordings += 1;

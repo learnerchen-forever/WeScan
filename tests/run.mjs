@@ -28,6 +28,8 @@ for (const file of files) {
 			format: "cjs",
 			target: "ES2020",
 			loader: { ".json": "json" },
+			// Obsidian code uses window.* timers; the test harness runs in Node.
+			banner: { js: "globalThis.window = globalThis.window || globalThis;" },
 			logLevel: "silent",
 		});
 	} catch (err) {

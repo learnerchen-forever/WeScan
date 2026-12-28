@@ -36,6 +36,7 @@ WeScan 上架后：**设置 → 第三方插件 → 浏览 → 搜索 "WeScan" �
 ```bash
 npm install
 npm run build     # 类型检查 + 生产打包（main.js）
+npm run lint      # Obsidian 社区插件 linter（eslint-plugin-obsidianmd）
 npm test          # 针对模拟扫译笔的协议、客户端与导入测试
 ```
 

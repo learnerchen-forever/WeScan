@@ -23,7 +23,7 @@ import type {
 interface PendingRequest {
 	resolve: (frame: RespFrame) => void;
 	reject: (err: Error) => void;
-	timer: ReturnType<typeof setTimeout>;
+	timer: number;
 }
 
 interface ActiveDownload {
@@ -33,7 +33,7 @@ interface ActiveDownload {
 	stream: fs.WriteStream;
 	hash: ReturnType<typeof createHash>;
 	received: number;
-	idleTimer: ReturnType<typeof setTimeout> | null;
+	idleTimer: number | null;
 	settled: boolean;
 	streamError: Error | null;
 	resolve: (res: { bytes: number; md5: string }) => void;
@@ -94,7 +94,7 @@ export class PenClient extends EventEmitter {
 	private pending = new Map<number, PendingRequest>();
 	private serial = 0;
 	private activeDownload: ActiveDownload | null = null;
-	private hbTimer: ReturnType<typeof setInterval> | null = null;
+	private hbTimer: number | null = null;
 	private hbAwaiting = false;
 	private hbMissed = 0;
 	private lastSocketError: Error | null = null;
@@ -125,7 +125,7 @@ export class PenClient extends EventEmitter {
 
 		await new Promise<void>((resolve, reject) => {
 			let settled = false;
-			const timer = setTimeout(() => {
+			const timer = window.setTimeout(() => {
 				if (settled) return;
 				settled = true;
 				socket.destroy();
@@ -134,13 +134,13 @@ export class PenClient extends EventEmitter {
 			socket.once("connect", () => {
 				if (settled) return;
 				settled = true;
-				clearTimeout(timer);
+				window.clearTimeout(timer);
 				resolve();
 			});
 			socket.once("error", (err) => {
 				if (settled) return;
 				settled = true;
-				clearTimeout(timer);
+				window.clearTimeout(timer);
 				reject(new Error(`无法连接 ${this.addressLabel}：${err.message}`));
 			});
 		});
@@ -190,7 +190,7 @@ export class PenClient extends EventEmitter {
 			? `连接中断：${this.lastSocketError.message}`
 			: "笔已关闭连接";
 		for (const [serial, req] of this.pending) {
-			clearTimeout(req.timer);
+			window.clearTimeout(req.timer);
 			req.reject(new Error(reason));
 			this.pending.delete(serial);
 		}
@@ -220,7 +220,7 @@ export class PenClient extends EventEmitter {
 	async close(): Promise<void> {
 		this.stopHeartbeat();
 		for (const [serial, req] of this.pending) {
-			clearTimeout(req.timer);
+			window.clearTimeout(req.timer);
 			req.reject(new Error("连接已关闭"));
 			this.pending.delete(serial);
 		}
@@ -252,8 +252,8 @@ export class PenClient extends EventEmitter {
 				dl.received += frame.data.length;
 				dl.hash.update(frame.data);
 				dl.stream.write(frame.data);
-				if (dl.idleTimer) clearTimeout(dl.idleTimer);
-				dl.idleTimer = setTimeout(
+				if (dl.idleTimer) window.clearTimeout(dl.idleTimer);
+				dl.idleTimer = window.setTimeout(
 					() => this.finishDownload(dl, new Error(`下载超时（已收到 ${dl.received} 字节）`)),
 					30000,
 				);
@@ -266,7 +266,7 @@ export class PenClient extends EventEmitter {
 
 		const req = this.pending.get(frame.serial);
 		if (req) {
-			clearTimeout(req.timer);
+			window.clearTimeout(req.timer);
 			this.pending.delete(frame.serial);
 			req.resolve(frame);
 			return;
@@ -296,7 +296,7 @@ export class PenClient extends EventEmitter {
 				reject(new Error("未连接扫译笔"));
 				return;
 			}
-			const timer = setTimeout(() => {
+			const timer = window.setTimeout(() => {
 				this.pending.delete(serial);
 				reject(new Error(`请求超时（cmd=${cmd}，serial=${serial}）`));
 			}, timeoutMs);
@@ -304,7 +304,7 @@ export class PenClient extends EventEmitter {
 			try {
 				socket.write(buildRequest(cmd, serial, payload, this.uid));
 			} catch (err) {
-				clearTimeout(timer);
+				window.clearTimeout(timer);
 				this.pending.delete(serial);
 				reject(err instanceof Error ? err : new Error(String(err)));
 			}
@@ -334,7 +334,7 @@ export class PenClient extends EventEmitter {
 		if (!socket) throw new Error("未连接扫译笔");
 		const payload = typeof data === "string" ? Buffer.from(data, "utf8") : Buffer.from(data);
 		socket.write(buildRequest(cmd, this.nextSerial(), payload, this.uid));
-		await new Promise<void>((resolve) => setTimeout(resolve, settleMs));
+		await new Promise<void>((resolve) => window.setTimeout(resolve, settleMs));
 	}
 
 	/**
@@ -409,7 +409,7 @@ export class PenClient extends EventEmitter {
 					lastError = err instanceof Error ? err.message : String(err);
 				}
 				const sleepMs = Math.min(pollMs, Math.max(0, deadline - Date.now()));
-				if (sleepMs > 0) await new Promise<void>((resolve) => setTimeout(resolve, sleepMs));
+				if (sleepMs > 0) await new Promise<void>((resolve) => window.setTimeout(resolve, sleepMs));
 			}
 		} finally {
 			this.connectionTimeoutMs = previousTimeout;
@@ -423,7 +423,9 @@ export class PenClient extends EventEmitter {
 	}
 
 	private parseJson<T>(data: Buffer, label: string): T {
-		const text = data.toString("utf8").replace(/\u0000+$/g, "").trim();
+		let text = data.toString("utf8");
+		while (text.endsWith("\u0000")) text = text.slice(0, -1);
+		text = text.trim();
 		if (!text) throw new Error(`${label}：笔返回了空内容`);
 		try {
 			return JSON.parse(text) as T;
@@ -500,7 +502,7 @@ export class PenClient extends EventEmitter {
 				this.finishDownload(dl, err);
 			});
 			this.activeDownload = dl;
-			dl.idleTimer = setTimeout(
+			dl.idleTimer = window.setTimeout(
 				() => this.finishDownload(dl, new Error("下载超时：笔没有返回数据")),
 				timeoutMs,
 			);
@@ -516,7 +518,7 @@ export class PenClient extends EventEmitter {
 	private finishDownload(dl: ActiveDownload, err: Error | null): void {
 		if (dl.settled) return;
 		dl.settled = true;
-		if (dl.idleTimer) clearTimeout(dl.idleTimer);
+		if (dl.idleTimer) window.clearTimeout(dl.idleTimer);
 		if (this.activeDownload === dl) this.activeDownload = null;
 		const finalize = (): void => {
 			const failure = err ?? dl.streamError;
@@ -548,7 +550,7 @@ export class PenClient extends EventEmitter {
 		this.stopHeartbeat();
 		this.hbAwaiting = false;
 		this.hbMissed = 0;
-		this.hbTimer = setInterval(() => {
+		this.hbTimer = window.setInterval(() => {
 			if (!this.connected || !this.socket) return;
 			if (this.hbAwaiting) {
 				this.hbMissed += 1;
@@ -574,7 +576,7 @@ export class PenClient extends EventEmitter {
 
 	stopHeartbeat(): void {
 		if (this.hbTimer) {
-			clearInterval(this.hbTimer);
+			window.clearInterval(this.hbTimer);
 			this.hbTimer = null;
 		}
 	}

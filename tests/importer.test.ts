@@ -90,8 +90,8 @@ assert.equal(vocabularyBaseName({ id: "x", create_time: epoch }), formatTimeForF
 const conciseValue = JSON.stringify({
 	name: "insignificant",
 	audio: [
-		{ name: "美", phonics: ".ɪnsɪɡ\'nɪfɪkənt" },
-		{ name: "英", phonics: ".ɪnsɪɡ\'nɪfɪkənt" },
+		{ name: "美", phonics: ".ɪnsɪɡ'nɪfɪkənt" },
+		{ name: "英", phonics: ".ɪnsɪɡ'nɪfɪkənt" },
 	],
 	def: [
 		{ def: "微不足道的；无足轻重的", pos: "adj." },
@@ -189,4 +189,4 @@ assert.deepEqual(recordingFileName({ id: "r1", name: "EverSCANPro_20261227_16285
 });
 assert.deepEqual(recordingFileName({ id: "r1" }), { base: "r1", ext: ".mp3" });
 
-console.log("PASS importer.test");
+process.stdout.write("PASS importer.test\n");

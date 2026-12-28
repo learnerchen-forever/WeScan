@@ -602,8 +602,8 @@ export class ManagerView extends ItemView {
 
 	private async openLocal(item: LibraryItem): Promise<void> {
 		const file = this.app.vault.getAbstractFileByPath(item.path);
-		if (file && !("children" in file)) {
-			await this.app.workspace.getLeaf(false).openFile(file as TFile);
+		if (file instanceof TFile) {
+			await this.app.workspace.getLeaf(false).openFile(file);
 			return;
 		}
 		new Notice(t("notice.recordRemoved", { path: item.path }), 6000);

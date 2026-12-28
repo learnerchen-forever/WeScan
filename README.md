@@ -36,6 +36,7 @@ Once WeScan is listed: **Settings → Community plugins → Browse → search "W
 ```bash
 npm install
 npm run build     # type-check + production bundle (main.js)
+npm run lint      # Obsidian community-plugin linter (eslint-plugin-obsidianmd)
 npm test          # protocol, client and importer tests against a mock pen
 ```
 

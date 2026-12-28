@@ -135,7 +135,7 @@ export class MockPenServer {
 		const vocabulary = this.active(this.data.vocabulary);
 		const recordings = this.active(this.data.recordings);
 		return [
-			make(0, excerpts, (it) => Number(it.size ?? Buffer.byteLength(String(it.content ?? ""), "utf8"))),
+			make(0, excerpts, (it) => Number(it.size ?? Buffer.byteLength(typeof it.content === "string" ? it.content : "", "utf8"))),
 			make(1, vocabulary, () => 0),
 			make(2, recordings, (it) => Number(it.size ?? 0)),
 		];

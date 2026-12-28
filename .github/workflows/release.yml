@@ -75,6 +75,11 @@ jobs:
         if: env.SKIP_RELEASE != 'true'
         run: npm run check:release
 
+      # Official Obsidian community-plugin linter (eslint-plugin-obsidianmd).
+      - name: Lint (eslint-plugin-obsidianmd)
+        if: env.SKIP_RELEASE != 'true'
+        run: npm run lint
+
       - name: Type check
         if: env.SKIP_RELEASE != 'true'
         run: npm run typecheck

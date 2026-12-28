@@ -33,8 +33,12 @@ export class RealtimeSession extends EventEmitter {
 		const client = await this.openClient();
 		this.client = client;
 		client.on("notification", (frame: NotifFrame) => this.onFrame(frame));
-		client.on("closed", () => this.finish(client, "closed"));
-		client.on("heartbeatTimeout", () => this.finish(client, "timeout"));
+		client.on("closed", () => {
+			void this.finish(client, "closed");
+		});
+		client.on("heartbeatTimeout", () => {
+			void this.finish(client, "timeout");
+		});
 		client.startHeartbeat(4000, 2);
 	}
 

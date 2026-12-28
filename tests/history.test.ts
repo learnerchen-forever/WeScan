@@ -77,4 +77,4 @@ assert.equal(small.find("a", 0), undefined, "oldest dropped");
 assert.equal(small.find("b", 0)?.id, "b");
 assert.equal(small.find("c", 0)?.id, "c");
 
-console.log("PASS history.test");
+process.stdout.write("PASS history.test\n");

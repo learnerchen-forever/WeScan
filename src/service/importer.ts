@@ -55,6 +55,7 @@ export function importFolder(importDir: string, type: ResourceType): string {
 
 /** Strip characters that break filenames or Obsidian wiki links. */
 export function sanitizeFilename(name: string, fallback: string): string {
+	// eslint-disable-next-line no-control-regex -- control characters are exactly what a filename sanitiser must strip
 	let s = (name ?? "").replace(/[\u0000-\u001f\u007f]/g, " ");
 	s = s.replace(/[\\/:*?"<>|#^[\]]/g, " ");
 	s = s.replace(/\s+/g, " ").trim();
@@ -531,7 +532,7 @@ export class VaultImporter {
 				throw new Error(this.host.t("import.md5Mismatch"));
 			}
 			const data = await fs.promises.readFile(tmpPath);
-			const buffer = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer;
+			const buffer = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
 			await this.vault.createBinary(vaultPath, buffer);
 			const outcome = this.record(
 				"recording",

@@ -365,6 +365,16 @@
 	word-break: break-word;
 }
 
+/* The result line lives inside the setting row; let it wrap onto its own line. */
+.wescan-settings .setting-item.wescan-has-result {
+	flex-wrap: wrap;
+}
+
+.wescan-settings .setting-item.wescan-has-result .wescan-test-result {
+	flex: 1 0 100%;
+	margin: 2px 0 4px;
+}
+
 .wescan-result-ok {
 	color: var(--color-green, #3fb950);
 }

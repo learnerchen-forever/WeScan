@@ -88,4 +88,4 @@ assert.equal(second?.kind, "resp");
 assert.equal(RESP_HEADER_LEN + 1, 13);
 assert.equal(NOTIF_HEADER_LEN, 36);
 
-console.log("PASS protocol.test");
+process.stdout.write("PASS protocol.test\n");

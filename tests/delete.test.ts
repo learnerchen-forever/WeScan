@@ -68,7 +68,7 @@ async function main(): Promise<void> {
 		assert.deepEqual(sentIds.sort(), items.map((it) => it.id).sort());
 		await client.close();
 		await server.stop();
-		console.log("ok deleteItems chunked + verified");
+		process.stdout.write("ok deleteItems chunked + verified\n");
 	}
 
 	// -- partial delete + phantom ids disappear harmlessly ----------------------
@@ -88,7 +88,7 @@ async function main(): Promise<void> {
 		assert.deepEqual(counts(await client.checkSync()), [2, 1, 1]);
 		await client.close();
 		await server.stop();
-		console.log("ok deleteItems partial + phantom id");
+		process.stdout.write("ok deleteItems partial + phantom id\n");
 	}
 
 	// -- pen ignores the delete: rejection, nothing marked ----------------------
@@ -112,7 +112,7 @@ async function main(): Promise<void> {
 		assert.deepEqual(counts(await client.checkSync()), [3, 2, 1]);
 		await client.close();
 		await server.stop();
-		console.log("ok deleteItems rejects when pen keeps listing items");
+		process.stdout.write("ok deleteItems rejects when pen keeps listing items\n");
 	}
 
 	// -- empty delete is a no-op ------------------------------------------------
@@ -126,10 +126,10 @@ async function main(): Promise<void> {
 		assert.deepEqual(counts(await client.checkSync()), [3, 2, 1]);
 		await client.close();
 		await server.stop();
-		console.log("ok deleteItems empty");
+		process.stdout.write("ok deleteItems empty\n");
 	}
 
-	console.log("PASS delete.test");
+	process.stdout.write("PASS delete.test\n");
 }
 
 // Exported so tests/run.mjs can await async test files before exiting.

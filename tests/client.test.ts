@@ -40,7 +40,7 @@ const server = new MockPenServer({
 });
 
 function wait(ms: number): Promise<void> {
-	return new Promise((resolve) => setTimeout(resolve, ms));
+	return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
 async function main(): Promise<void> {
@@ -169,7 +169,7 @@ async function main(): Promise<void> {
 
 	await server.stop();
 	fs.rmSync(tmpDir, { recursive: true, force: true });
-	console.log("PASS client.test");
+	process.stdout.write("PASS client.test\n");
 }
 
 // Exported so tests/run.mjs can await async test files before exiting.
