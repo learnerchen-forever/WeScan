@@ -1,0 +1,142 @@
+name: Release
+
+# A release is cut by bumping `version` in manifest.json (and package.json)
+# together with a `## <version>` section in CHANGELOG.md, then pushing to main.
+# Everything else is produced here: checks, build, versions.json update, tag,
+# build-provenance attestation and the GitHub Release with main.js,
+# manifest.json and styles.css.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'manifest.json'
+      # Re-runs the release when release notes land after the version bump, so
+      # a release that failed the "explain what changed" gate can be fixed by
+      # pushing the missing note.
+      - 'CHANGELOG.md'
+  workflow_dispatch:
+
+# The generated versions.json commit is pushed back to the branch. Queueing
+# (instead of cancelling) means a follow-up run starts after this one and sees
+# the tag, so it skips instead of racing for the same release.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  # Needed to mint OIDC tokens and store build-provenance attestations for the
+  # release assets (main.js / manifest.json / styles.css).
+  id-token: write
+  attestations: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22.x
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Read version from manifest.json
+        run: |
+          VERSION=$(jq -r .version manifest.json)
+          MIN_APP=$(jq -r .minAppVersion manifest.json)
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "MIN_APP=$MIN_APP" >> "$GITHUB_ENV"
+
+      - name: Check if tag already exists
+        run: |
+          if [ -n "$(git ls-remote --tags origin "refs/tags/$VERSION")" ]; then
+            echo "Tag $VERSION already exists. Skipping release."
+            echo "SKIP_RELEASE=true" >> "$GITHUB_ENV"
+          else
+            echo "SKIP_RELEASE=false" >> "$GITHUB_ENV"
+          fi
+
+      # Obsidian reads versions.json as { "<plugin version>": "<minAppVersion>" }.
+      # Add or refresh the entry for this release so the manifest, the file and
+      # the tag always describe the same version. Committed again below.
+      - name: Sync versions.json
+        if: env.SKIP_RELEASE != 'true'
+        run: |
+          jq --arg v "$VERSION" --arg m "$MIN_APP" '. + {($v): $m}' versions.json > versions.tmp.json
+          mv versions.tmp.json versions.json
+
+      - name: Check release metadata
+        if: env.SKIP_RELEASE != 'true'
+        run: npm run check:release
+
+      - name: Type check
+        if: env.SKIP_RELEASE != 'true'
+        run: npm run typecheck
+
+      - name: Run unit tests
+        if: env.SKIP_RELEASE != 'true'
+        run: npm test
+
+      - name: Build plugin
+        if: env.SKIP_RELEASE != 'true'
+        run: npm run build
+
+      - name: Verify the bundle parses
+        if: env.SKIP_RELEASE != 'true'
+        run: node --check main.js
+
+      # The release body is the same CHANGELOG.md section users can read in
+      # the repository; missing or empty notes fail the release here.
+      - name: Generate release notes
+        if: env.SKIP_RELEASE != 'true'
+        run: node tools/release-notes.mjs "$VERSION"
+
+      - name: Commit versions.json
+        if: env.SKIP_RELEASE != 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add versions.json
+          if git diff --cached --quiet; then
+            echo "versions.json already lists $VERSION"
+          else
+            git commit -m "chore(release): $VERSION versions.json"
+            git push
+          fi
+
+      - name: Create and push Git tag
+        if: env.SKIP_RELEASE != 'true'
+        run: |
+          git tag "$VERSION"
+          git push origin "$VERSION"
+
+      # Cryptographically proves the release assets were built by this workflow
+      # from this repository (GitHub trusted build).
+      - name: Attest build provenance
+        if: env.SKIP_RELEASE != 'true'
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            main.js
+            manifest.json
+            styles.css
+
+      - name: Create GitHub Release
+        if: env.SKIP_RELEASE != 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Release ${{ env.VERSION }}
+          tag_name: ${{ env.VERSION }}
+          body_path: .release-notes.md
+          files: |
+            main.js
+            manifest.json
+            styles.css
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

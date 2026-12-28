@@ -1,0 +1,29 @@
+# dependencies
+node_modules/
+
+# build output
+main.js
+dist/
+*.map
+
+# Obsidian plugin local data / Obsidian
+data.json
+
+# Release body generated from CHANGELOG.md by tools/release-notes.mjs
+.release-notes.md
+
+# Scratch file the release workflow writes while updating versions.json
+versions.tmp.json
+
+# Test runner output
+tests/.out/
+
+# logs
+*.log
+
+# editors / OS
+.vscode/
+.idea/
+*.iml
+.DS_Store
+Thumbs.db

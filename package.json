@@ -1,0 +1,21 @@
+{
+  "name": "obsidian-wescan",
+  "version": "0.1.0",
+  "description": "Import excerpts, vocabulary, recordings and live notes from an EverSCAN smart pen into your Obsidian vault.",
+  "license": "MIT",
+  "main": "main.js",
+  "scripts": {
+    "dev": "node esbuild.config.mjs",
+    "build": "tsc --noEmit --skipLibCheck && node esbuild.config.mjs production",
+    "typecheck": "tsc --noEmit --skipLibCheck",
+    "test": "node tests/run.mjs",
+    "check:release": "node tools/check-release.mjs",
+    "release:notes": "node tools/release-notes.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "esbuild": "^0.28.2",
+    "obsidian": "latest",
+    "typescript": "^5.0.0"
+  }
+}
