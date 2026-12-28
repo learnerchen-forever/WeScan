@@ -43,7 +43,7 @@ npm test          # 针对模拟扫译笔的协议、客户端与导入测试
 
 - **CI**（`.github/workflows/ci.yml`）在推送到 `main` 或提交 Pull Request 时运行：安装依赖、核对发布元数据（版本号、`versions.json`、更新说明）、类型检查、单元测试、生产构建，并确认生成的 `main.js` 能被正常解析。
 - **Release**（`.github/workflows/release.yml`）在 `manifest.json` 或 `CHANGELOG.md` 推送到 `main` 时运行。如果 `manifest.json` 里的版本还没有对应的 tag，它会自动更新 `versions.json`、执行与 CI 相同的检查和构建、打上版本 tag、生成构建来源证明，并创建 GitHub Release，附带 `main.js`、`manifest.json` 和 `styles.css`；发布说明取自 `CHANGELOG.md` 中 `## <版本号>` 一节。
-- **Gitee 镜像同步**（`.github/workflows/sync-gitee.yml` + `tools/sync-gitee.mjs`）在 Release 工作流结束后运行（也可以手动 `workflow_dispatch` 并指定 tag 来回填旧版本）：把 GitHub 上的分支、tag、Release 说明和三个附件（`main.js`、`manifest.json`、`styles.css`）同步到 `gitee.com/northern_bank/WeScan`。GitHub 始终是唯一数据源，脚本只写入 Gitee，从不删除 Gitee 上的分支或 tag（唯一例外是附件大小变化时先删除旧附件再上传，因为 Gitee API 没有"替换附件"）。该工作流与发布流程分开，Gitee 故障不会影响 GitHub Release。首次使用前需要在 Gitee 创建同名空仓库，并在 GitHub 仓库的 *Settings → Secrets and variables → Actions* 添加 `GITEE_TOKEN`（Gitee 私人令牌，需要 `projects` 权限）。
+- **Gitee 镜像同步**（`.github/workflows/sync-gitee.yml` + `tools/sync-gitee.mjs`）在 Release 工作流结束后运行（也可以手动 `workflow_dispatch` 并指定 tag 来回填旧版本）：把 GitHub 上的分支、tag、Release 说明和三个附件（`main.js`、`manifest.json`、`styles.css`）同步到 `gitee.com/northern_bank/WeScan`。GitHub 始终是唯一数据源，脚本只写入 Gitee，从不删除 Gitee 上的分支或 tag（唯一例外是附件大小变化时先删除旧附件再上传，因为 Gitee API 没有"替换附件"）。该工作流与发布流程分开，Gitee 故障不会影响 GitHub Release。Gitee 仓库可以直接用 Gitee 的「从 GitHub 导入/同步」创建 —— 它会同步分支和 tag，但不会同步 Release 说明与附件；要让 Release 也出现在 Gitee，只需在 GitHub 仓库的 *Settings → Secrets and variables → Actions* 添加 `GITEE_TOKEN`（Gitee 私人令牌，需要 `projects` 权限）。
 
 发布新版本只需要三步：
 
