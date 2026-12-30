@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.3
+
+- Broadened the plugin's scope beyond a single brand: WeScan is intended to support scanning translation pens (扫译笔), scanning pens (扫描笔), and reading pens (点读笔) from different vendors and models. EverSCAN (YX-C02, firmware YX2.0.44) is still the only supported device.
+- Updated the `manifest.json` and `package.json` descriptions to refer to supported smart pens in general.
+- README (English and Chinese) now has a **Supported devices** section that separates current EverSCAN support from planned device families; contributing docs explain how new device protocols fit in.
+
 ## 0.1.2
 
 - Simplified the `manifest.json` description to a single English sentence that follows the Obsidian community directory's description rules (action statement, under 250 characters, ends with a period, no special characters).

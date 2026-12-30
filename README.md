@@ -2,19 +2,32 @@
 
 # WeScan
 
-**Import your EverSCAN smart pen into Obsidian — excerpts, vocabulary, recordings, and live notes as you write them.**
+**Import excerpts, vocabulary, recordings, and live notes from your smart pens into Obsidian.**
 
-WeScan connects directly to an EverSCAN (印象笔记扫译笔) pen over your local Wi-Fi or phone hotspot, shows you everything waiting on the pen, and lets you pick what goes into your vault. It can also mirror the pen's live-note mode: the text you scan is typed straight into the note you are editing, at the cursor.
+WeScan connects to compatible smart pens over your local Wi-Fi or phone hotspot, shows you everything waiting on the device, and lets you pick what goes into your vault. It can also mirror the pen's live-note mode: the text you scan is typed straight into the note you are editing, at the cursor.
 
-> This is a community plugin. It is not affiliated with, endorsed by, or connected to Evernote / 印象笔记 or the pen manufacturer. Product names are the property of their respective owners.
+WeScan is designed to work across brands and device types. Scanning translation pens (扫译笔), scanning pens (扫描笔), and reading pens (点读笔) from different vendors and models are all in scope. Today the only verified device is the EverSCAN pen — see [Supported devices](#supported-devices).
+
+> This is a community plugin. It is not affiliated with, endorsed by, or connected to Evernote / 印象笔记, EverSCAN, or any pen manufacturer. Product names are the property of their respective owners.
 
 ---
 
 ## Requirements
 
 - **Obsidian 1.6.6 or newer on desktop** (Windows, macOS, Linux). The plugin is desktop-only: it uses raw TCP sockets and the local file system, which are not available on mobile.
-- **An EverSCAN pen on the same network as the computer.** In practice that means both joined to the same Wi-Fi or the same phone hotspot.
-- **Firmware tested:** EverSCAN pen **YX-C02**, firmware **YX2.0.44**. The protocol is reverse-engineered from the official mobile app and verified on that device; other models or firmwares may behave differently.
+- **A supported smart pen on the same network as the computer.** In practice that means both are joined to the same Wi-Fi or the same phone hotspot. Today the supported device is the EverSCAN pen.
+- **Currently verified firmware:** EverSCAN pen **YX-C02**, firmware **YX2.0.44**. The protocol was reverse-engineered from the official mobile app and verified on that device; other models, vendors and pen types are not supported yet.
+
+---
+
+## Supported devices
+
+WeScan is being expanded to cover more kinds of pens and more vendors. Support is added one protocol at a time, and each device family is tested on real hardware before it is listed as supported.
+
+| Device family | Status |
+|---------------|--------|
+| Scanning translation pen (扫译笔) — EverSCAN YX-C02, firmware YX2.0.44 | **Supported** |
+| Other scanning translation pens (扫译笔), scanning pens (扫描笔), and reading pens (点读笔) from other vendors and models | Planned — not supported yet |
 
 ---
 
@@ -35,7 +48,7 @@ Once WeScan is listed: **Settings → Community plugins → Browse → search "W
 
 ## Getting started
 
-1. Turn the pen on and make sure it is on the same Wi-Fi / hotspot as your computer.
+1. Turn on your compatible pen and make sure it is on the same Wi-Fi / hotspot as your computer.
 2. Open **WeScan** from the ribbon (the book icon on the left) or from the command palette: **WeScan: Open data manager**.
 3. WeScan looks for the pen by itself (see [How the plugin finds the pen](#how-the-plugin-finds-the-pen)). Once connected, the header shows the address and model; data is grouped by type (Excerpts / Vocabulary / Recordings), and each type is split into On pen and Local.
 4. Import single items or click Import all on the pen side. Already imported items are never imported twice.
@@ -101,7 +114,7 @@ Live note turns the pen into a text input for the note you are editing.
 
 ## How the plugin finds the pen
 
-Every command that needs the pen runs the same discovery:
+Every command that needs the pen asks the active device driver to discover it. The steps below describe the current EverSCAN driver; other device families will bring their own discovery methods.
 
 1. **Try the saved address** (Pen address + Port from Settings) with a handshake. If the pen answers, discovery is done.
 2. **Otherwise, scan the local network.** WeScan takes every non-loopback IPv4 interface of the computer that has a private or link-local address, sweeps TCP port `12345` across the local `/24` of each interface (never more than 254 hosts per interface), and probes each host that accepts the connection with a real handshake and device-info request. The first host that proves to be an EverSCAN pen wins.
@@ -113,7 +126,7 @@ The pen speaks a plain TCP protocol on port 12345; it does not advertise itself 
 
 ## Privacy and network use
 
-- **Local network only.** The plugin opens TCP connections to the pen's address on port 12345 (and to candidate hosts on port 12345 during discovery) on your own local subnets. It contacts no other host.
+- **Local network only.** WeScan talks only to your pen on your local network. The current EverSCAN driver opens TCP connections to the pen's address on port 12345 (and to candidate hosts on port 12345 during discovery) on your own local subnets. It contacts no other host.
 - **No telemetry, no analytics, no ads, no auto-update.** Nothing leaves your machine except the traffic to your pen.
 - **What is stored locally:** your settings, a small library index of imported files (pen item id, type, title, path, size, hash, timestamps) and the history cache (id, type, title, metadata, and the excerpt/vocabulary text WeScan has listed) in the plugin's `data.json` inside your vault's `.obsidian/plugins/wescan/` folder. Imported files themselves live only in the vault.
 - **No credentials** are stored: the pen protocol uses derived authentication keys that are part of the protocol itself.
@@ -123,7 +136,7 @@ The pen speaks a plain TCP protocol on port 12345; it does not advertise itself 
 ## Limitations
 
 - **Desktop only** and requires the pen to be reachable over TCP from the computer. A phone-only workflow is not supported.
-- **Protocol coverage:** verified on YX-C02 firmware YX2.0.44. Recording downloads rely on the pen closing the connection after the last chunk; other implementations could behave differently.
+- **Device coverage:** only the EverSCAN protocol is implemented today, verified on YX-C02 firmware YX2.0.44. Other vendors, models and pen types — scanning pens, reading pens and other scanning translation pens — are not supported yet. Recording downloads rely on the pen closing the connection after the last chunk; other implementations could behave differently.
 - **Vocabulary notes are rendered from the pen's JSON payloads.** WeScan understands both dictionary formats the pen sends (concise and detailed, distinguished by `dictionary_type`). The detailed format has extra subfields (grammar patterns, verb patterns, labels) that are left in the collapsed "Raw data" callout rather than laid out as prose; `labels` and other metadata stay in the "Extra fields" block.
 - **Live note** inserts plain text at the cursor. It does not interpret markdown, remove duplicates beyond consecutive identical chunks, or reflow the pen's line breaks beyond the "one chunk per line" option.
 - **Cached history only covers what WeScan has seen.** The pen's protocol has no request that lists items already marked as synced, so data the official app synced before WeScan ever listed it cannot be shown. Anything WeScan has listed at least once stays manageable: imported items under Local, unimported off-pen items under Cached.
@@ -145,7 +158,7 @@ The pen speaks a plain TCP protocol on port 12345; it does not advertise itself 
 
 ## Contributing
 
-Building from source, running tests and the release process are documented in [CONTRIBUTING.md](CONTRIBUTING.md).
+Building from source, running tests and the release process are documented in [CONTRIBUTING.md](CONTRIBUTING.md). Captures, protocol notes and test devices for new pen families are welcome.
 
 ---
 

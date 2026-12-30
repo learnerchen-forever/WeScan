@@ -20,6 +20,10 @@ npm test          # protocol, client and importer tests against a mock pen
 - `tests/` — protocol vectors, a mock pen server, client and importer tests.
 - `tools/` — release metadata check (`check-release.mjs`), release-notes extraction (`release-notes.mjs`) and Gitee mirror sync (`sync-gitee.mjs`), used by CI and the workflows; `sync-gitee.mjs` supports `DRY_RUN=true` for a local trial run.
 
+## Adding device support
+
+WeScan currently implements one device protocol: EverSCAN. Support for other pen families — scanning translation pens (扫译笔), scanning pens (扫描笔), and reading pens (点读笔) from other vendors and models — is planned and should be added as a separate driver with its own protocol module, mock device and tests, without changing EverSCAN behaviour. Before starting work, open an issue with the device model, firmware and what you can capture (protocol traces, a test device, or both).
+
 ## Before you push
 
 Commits and pull requests are welcome. Before pushing or opening a PR, run:

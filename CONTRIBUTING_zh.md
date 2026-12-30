@@ -8,17 +8,21 @@
 npm install
 npm run build     # 类型检查 + 生产打包（main.js）
 npm run lint      # Obsidian 社区插件 linter（eslint-plugin-obsidianmd）
-npm test          # 针对模拟扫译笔的协议、客户端与导入测试
+npm test          # 针对模拟设备的协议、客户端与导入测试
 ```
 
 ## 项目结构
 
 - `src/protocol/` —— 帧编解码、FNV-1a、MD5/HMAC。
-- `src/service/` —— 扫译笔客户端（TCP、心跳、下载）、发现、导入、实时笔记会话、本地记录。
+- `src/service/` —— 设备客户端（当前为 EverSCAN 协议，含 TCP、心跳、下载）、发现、导入、实时笔记会话、本地记录。
 - `src/view/`、`src/modals/`、`src/settingsTab.ts` —— 界面。
 - `src/i18n.ts` —— 中英文文案；界面语言跟随 Obsidian 的界面语言。
-- `tests/` —— 协议测试向量、模拟扫译笔服务、客户端与导入测试。
+- `tests/` —— 协议测试向量、模拟设备服务、客户端与导入测试。
 - `tools/` —— 发布元数据检查（`check-release.mjs`）、发布说明生成（`release-notes.mjs`）和 Gitee 镜像同步（`sync-gitee.mjs`），由 CI 与工作流调用；`sync-gitee.mjs` 支持 `DRY_RUN=true` 本地试跑。
+
+## 增加新设备支持
+
+WeScan 目前只实现了 EverSCAN 一种设备协议。其他厂家的扫译笔、扫描笔、点读笔属于后续计划，接入时应当作为独立驱动加入，自带协议模块、模拟设备与测试，不改变现有 EverSCAN 的行为。开始开发前请先开 Issue，说明设备型号、固件，以及你能提供哪些抓包或测试设备。
 
 ## 推送前检查
 
