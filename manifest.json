@@ -1,9 +1,9 @@
 {
   "id": "wescan",
   "name": "WeScan",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "minAppVersion": "1.6.6",
-  "description": "导入印象笔记扫译笔（EverSCAN）的摘抄、生词、录音与实时笔记。Import excerpts, vocabulary, recordings and live notes from an EverSCAN smart pen.",
+  "description": "Import excerpts, vocabulary, recordings, and live notes from an EverSCAN smart pen.",
   "author": "Learner Chen",
   "authorUrl": "https://www.3thinking.cn/#/learner-forever",
   "isDesktopOnly": true

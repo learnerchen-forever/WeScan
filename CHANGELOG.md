@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2
+
+- Simplified the `manifest.json` description to a single English sentence that follows the Obsidian community directory's description rules (action statement, under 250 characters, ends with a period, no special characters).
+
 ## 0.1.1
 
 Redesigned data manager and settings.
