@@ -1,7 +1,7 @@
 {
   "id": "wescan",
   "name": "WeScan",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "minAppVersion": "1.6.6",
   "description": "Import excerpts, vocabulary, recordings, and live notes from supported smart pens.",
   "author": "Learner Chen",

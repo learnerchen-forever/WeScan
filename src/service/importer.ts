@@ -1,6 +1,3 @@
-import * as fs from "node:fs";
-import * as os from "node:os";
-import * as path from "node:path";
 import type { App } from "obsidian";
 import type {
 	ExcerptItem,
@@ -82,6 +79,19 @@ export function formatTimeForFilename(epochSeconds?: number): string {
 	return `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}_${pad2(d.getHours())}${pad2(d.getMinutes())}${pad2(d.getSeconds())}`;
 }
 
+function* vaultPathCandidates(
+	folder: string,
+	base: string,
+	ext: string,
+	maxTries: number,
+): Generator<string> {
+	yield normalizeVaultPath(`${folder}/${base}${ext}`);
+	for (let n = 2; n <= maxTries; n++) {
+		yield normalizeVaultPath(`${folder}/${base} (${n})${ext}`);
+	}
+	yield normalizeVaultPath(`${folder}/${base} (${Date.now()})${ext}`);
+}
+
 /**
  * Return the first free vault path `folder/base.ext`, `folder/base (2).ext`, …
  */
@@ -92,12 +102,24 @@ export function uniqueVaultPath(
 	isTaken: (vaultPath: string) => boolean,
 	maxTries = 999,
 ): string {
-	const first = normalizeVaultPath(`${folder}/${base}${ext}`);
-	if (!isTaken(first)) return first;
-	for (let n = 2; n <= maxTries; n++) {
-		const candidate = normalizeVaultPath(`${folder}/${base} (${n})${ext}`);
+	for (const candidate of vaultPathCandidates(folder, base, ext, maxTries)) {
 		if (!isTaken(candidate)) return candidate;
 	}
+	return normalizeVaultPath(`${folder}/${base} (${Date.now()})${ext}`);
+}
+
+/** Async variant of {@link uniqueVaultPath} for vault-adapter existence checks. */
+export async function uniqueVaultPathAsync(
+	folder: string,
+	base: string,
+	ext: string,
+	isTaken: (vaultPath: string) => boolean | Promise<boolean>,
+	maxTries = 999,
+): Promise<string> {
+	for (const candidate of vaultPathCandidates(folder, base, ext, maxTries)) {
+		if (!(await isTaken(candidate))) return candidate;
+	}
+	/* c8 ignore next -- the generator always yields a final fallback */
 	return normalizeVaultPath(`${folder}/${base} (${Date.now()})${ext}`);
 }
 
@@ -382,12 +404,20 @@ export function vocabularyBaseName(item: VocabularyItem): string {
 	return sanitizeFilename(item.key || formatTimeForFilename(item.create_time) || item.id, item.id);
 }
 
+/** Split "dir/name.ext" into its base name and extension, without `node:path`. */
+function splitExtension(name: string): { base: string; ext: string } {
+	const leaf = name.replace(/^.*[\\/]/, "");
+	const dot = leaf.lastIndexOf(".");
+	if (dot <= 0) return { base: leaf, ext: "" };
+	return { base: leaf.slice(0, dot), ext: leaf.slice(dot) };
+}
+
 /** File stem and extension for a recording. */
 export function recordingFileName(item: RecordingItem): { base: string; ext: string } {
 	const original = item.name || `${item.id}.mp3`;
-	const parsed = path.parse(original);
+	const parsed = splitExtension(original);
 	const ext = (parsed.ext || ".mp3").toLowerCase();
-	const base = sanitizeFilename(parsed.name || item.id, item.id);
+	const base = sanitizeFilename(parsed.base || item.id, item.id);
 	return { base, ext };
 }
 
@@ -400,22 +430,14 @@ export class VaultImporter {
 		return this.host.app.vault;
 	}
 
-	private basePath(): string | null {
-		const adapter = this.vault.adapter as unknown as { getBasePath?: () => string };
-		try {
-			const base = adapter.getBasePath?.();
-			return base ? base : null;
-		} catch {
-			return null;
-		}
-	}
-
-	/** True when something (vault index or disk) already occupies the path. */
-	private pathTaken(vaultPath: string): boolean {
+	/** True when the vault index or the adapter already knows this path. */
+	private async pathTaken(vaultPath: string): Promise<boolean> {
 		if (this.vault.getAbstractFileByPath(vaultPath)) return true;
-		const base = this.basePath();
-		if (!base) return false;
-		return fs.existsSync(path.join(base, vaultPath));
+		try {
+			return await this.vault.adapter.exists(vaultPath);
+		} catch {
+			return false;
+		}
 	}
 
 	private async ensureFolder(folder: string): Promise<void> {
@@ -458,7 +480,7 @@ export class VaultImporter {
 		const folder = importFolder(this.host.settings.importDir, 0);
 		await this.ensureFolder(folder);
 		const base = excerptBaseName(item);
-		const vaultPath = uniqueVaultPath(folder, base, ".md", (p) => this.pathTaken(p));
+		const vaultPath = await uniqueVaultPathAsync(folder, base, ".md", (p) => this.pathTaken(p));
 		const markdown = buildExcerptMarkdown(item);
 		await this.vault.create(vaultPath, markdown);
 		const outcome = this.record(
@@ -485,7 +507,7 @@ export class VaultImporter {
 		const folder = importFolder(this.host.settings.importDir, 1);
 		await this.ensureFolder(folder);
 		const base = vocabularyBaseName(item);
-		const vaultPath = uniqueVaultPath(folder, base, ".md", (p) => this.pathTaken(p));
+		const vaultPath = await uniqueVaultPathAsync(folder, base, ".md", (p) => this.pathTaken(p));
 		const markdown = buildVocabularyMarkdown(item, headings);
 		await this.vault.create(vaultPath, markdown);
 		const outcome = this.record(
@@ -506,51 +528,41 @@ export class VaultImporter {
 	}
 
 	/**
-	 * Download a recording to a temp file, verify size/md5, then create it in
-	 * the vault. `download` is PenClient.download bound to the live connection.
+	 * Download a recording into memory, verify size/md5, then create it in the
+	 * vault. `download` is PenClient.download bound to the live connection.
 	 */
 	async importRecording(
 		item: RecordingItem,
-		download: (id: string, filePath: string, expectedSize?: number) => Promise<DownloadResult>,
+		download: (id: string, expectedSize?: number) => Promise<DownloadResult>,
 	): Promise<ImportOutcome> {
 		const folder = importFolder(this.host.settings.importDir, 2);
 		await this.ensureFolder(folder);
 		const { base, ext } = recordingFileName(item);
-		const vaultPath = uniqueVaultPath(folder, base, ext, (p) => this.pathTaken(p));
-		const tmpPath = path.join(
-			os.tmpdir(),
-			`wescan-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}${ext}`,
-		);
-		try {
-			const result = await download(item.id, tmpPath, item.size);
-			if (typeof item.size === "number" && result.bytes !== item.size) {
-				throw new Error(
-					this.host.t("import.sizeMismatch", { got: result.bytes, expected: item.size }),
-				);
-			}
-			if (item.hash && result.md5.toLowerCase() !== item.hash.toLowerCase()) {
-				throw new Error(this.host.t("import.md5Mismatch"));
-			}
-			const data = await fs.promises.readFile(tmpPath);
-			const buffer = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
-			await this.vault.createBinary(vaultPath, buffer);
-			const outcome = this.record(
-				"recording",
-				{
-					id: item.id,
-					title: (item.name || base).replace(/\.[^.]+$/, ""),
-					hash: item.hash,
-					size: typeof item.size === "number" ? item.size : result.bytes,
-					createTime: undefined,
-				},
-				2,
-				vaultPath,
-				vaultPath !== normalizeVaultPath(`${folder}/${base}${ext}`),
+		const vaultPath = await uniqueVaultPathAsync(folder, base, ext, (p) => this.pathTaken(p));
+		const result = await download(item.id, item.size);
+		if (typeof item.size === "number" && result.bytes !== item.size) {
+			throw new Error(
+				this.host.t("import.sizeMismatch", { got: result.bytes, expected: item.size }),
 			);
-			await this.host.saveLibrary();
-			return outcome;
-		} finally {
-			await fs.promises.unlink(tmpPath).catch(() => undefined);
 		}
+		if (item.hash && result.md5.toLowerCase() !== item.hash.toLowerCase()) {
+			throw new Error(this.host.t("import.md5Mismatch"));
+		}
+		await this.vault.createBinary(vaultPath, result.data);
+		const outcome = this.record(
+			"recording",
+			{
+				id: item.id,
+				title: (item.name || base).replace(/\.[^.]+$/, ""),
+				hash: item.hash,
+				size: typeof item.size === "number" ? item.size : result.bytes,
+				createTime: undefined,
+			},
+			2,
+			vaultPath,
+			vaultPath !== normalizeVaultPath(`${folder}/${base}${ext}`),
+		);
+		await this.host.saveLibrary();
+		return outcome;
 	}
 }

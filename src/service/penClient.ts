@@ -1,8 +1,6 @@
 import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
-import * as fs from "node:fs";
 import * as net from "node:net";
-import * as path from "node:path";
 import {
 	buildRequest,
 	Cmd,
@@ -29,20 +27,20 @@ interface PendingRequest {
 interface ActiveDownload {
 	serial: number;
 	expectedSize?: number;
-	filePath: string;
-	stream: fs.WriteStream;
+	chunks: Buffer[];
 	hash: ReturnType<typeof createHash>;
 	received: number;
 	idleTimer: number | null;
 	settled: boolean;
-	streamError: Error | null;
-	resolve: (res: { bytes: number; md5: string }) => void;
+	resolve: (res: DownloadResult) => void;
 	reject: (err: Error) => void;
 }
 
 export interface DownloadResult {
 	bytes: number;
 	md5: string;
+	/** The downloaded bytes, ready for `vault.createBinary()`. */
+	data: ArrayBuffer;
 }
 
 export interface PenDeleteItem {
@@ -251,7 +249,7 @@ export class PenClient extends EventEmitter {
 			if (frame.dataType === 2) {
 				dl.received += frame.data.length;
 				dl.hash.update(frame.data);
-				dl.stream.write(frame.data);
+				dl.chunks.push(Buffer.from(frame.data));
 				if (dl.idleTimer) window.clearTimeout(dl.idleTimer);
 				dl.idleTimer = window.setTimeout(
 					() => this.finishDownload(dl, new Error(`下载超时（已收到 ${dl.received} 字节）`)),
@@ -468,10 +466,13 @@ export class PenClient extends EventEmitter {
 	 * Download one recording. The pen closes the TCP connection after the last
 	 * chunk; EOF with received === expectedSize is a normal, successful end.
 	 * The next request transparently reconnects.
+	 *
+	 * Bytes are collected in memory and handed back to the caller, which writes
+	 * them through the Obsidian vault API — the plugin never touches the file
+	 * system directly.
 	 */
 	async download(
 		id: string,
-		filePath: string,
 		expectedSize?: number,
 		timeoutMs = 30000,
 	): Promise<DownloadResult> {
@@ -479,28 +480,20 @@ export class PenClient extends EventEmitter {
 		const socket = this.socket;
 		if (!socket) throw new Error("未连接扫译笔");
 		const serial = this.nextSerial();
-		await fs.promises.mkdir(path.dirname(filePath), { recursive: true });
-		const stream = fs.createWriteStream(filePath);
 		const hash = createHash("md5");
 
 		return await new Promise<DownloadResult>((resolve, reject) => {
 			const dl: ActiveDownload = {
 				serial,
 				expectedSize,
-				filePath,
-				stream,
+				chunks: [],
 				hash,
 				received: 0,
 				idleTimer: null,
 				settled: false,
-				streamError: null,
 				resolve,
 				reject,
 			};
-			stream.on("error", (err: Error) => {
-				dl.streamError = err;
-				this.finishDownload(dl, err);
-			});
 			this.activeDownload = dl;
 			dl.idleTimer = window.setTimeout(
 				() => this.finishDownload(dl, new Error("下载超时：笔没有返回数据")),
@@ -520,24 +513,15 @@ export class PenClient extends EventEmitter {
 		dl.settled = true;
 		if (dl.idleTimer) window.clearTimeout(dl.idleTimer);
 		if (this.activeDownload === dl) this.activeDownload = null;
-		const finalize = (): void => {
-			const failure = err ?? dl.streamError;
-			if (failure) {
-				// Wait for the partial file to be removed before rejecting so callers
-				// never observe leftover half-downloads.
-				void fs.promises
-					.unlink(dl.filePath)
-					.catch(() => undefined)
-					.then(() => dl.reject(failure));
-				return;
-			}
-			dl.resolve({ bytes: dl.received, md5: dl.hash.digest("hex") });
-		};
-		if (dl.stream.destroyed || dl.stream.writableEnded) {
-			finalize();
+		if (err) {
+			dl.chunks = [];
+			dl.reject(err);
 			return;
 		}
-		dl.stream.end(finalize);
+		const data = Buffer.concat(dl.chunks);
+		dl.chunks = [];
+		const arrayBuffer = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
+		dl.resolve({ bytes: dl.received, md5: dl.hash.digest("hex"), data: arrayBuffer });
 	}
 
 	// -- heartbeat ----------------------------------------------------------

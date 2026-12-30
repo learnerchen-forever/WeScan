@@ -420,8 +420,8 @@ export default class WeScanPlugin extends Plugin implements ImporterHost {
 							await client.connect();
 						}
 						const activeClient = client;
-						await this.importer.importRecording(task.item, (id, filePath, expectedSize) =>
-							activeClient.download(id, filePath, expectedSize),
+						await this.importer.importRecording(task.item, (id, expectedSize) =>
+							activeClient.download(id, expectedSize),
 						);
 						summary.recordings += 1;
 					}

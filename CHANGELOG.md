@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.4
+
+- Removed direct file-system access: the plugin no longer imports `node:fs` or `node:path`. Recordings are downloaded into memory and written through `vault.createBinary()`, name-collision checks use the vault adapter, and recording filenames are parsed by a small pure helper.
+- Addresses the Obsidian community review warning about direct filesystem access.
+
 ## 0.1.3
 
 - Broadened the plugin's scope beyond a single brand: WeScan is intended to support scanning translation pens (扫译笔), scanning pens (扫描笔), and reading pens (点读笔) from different vendors and models. EverSCAN (YX-C02, firmware YX2.0.44) is still the only supported device.

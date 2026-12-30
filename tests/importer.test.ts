@@ -10,6 +10,7 @@ import {
 	recordingFileName,
 	sanitizeFilename,
 	uniqueVaultPath,
+	uniqueVaultPathAsync,
 	vocabularyBaseName,
 } from "../src/service/importer";
 
@@ -40,6 +41,15 @@ assert.equal(
 	uniqueVaultPath("WeScan/Excerpts", "fresh", ".md", (p) => taken.has(p)),
 	"WeScan/Excerpts/fresh.md",
 );
+
+// async variant used by the importer's vault-adapter existence check
+export const done = (async () => {
+	const asyncPath = await uniqueVaultPathAsync("WeScan/Excerpts", "test", ".md", async (p) =>
+		taken.has(p),
+	);
+	assert.equal(asyncPath, "WeScan/Excerpts/test (3).md");
+	process.stdout.write("PASS importer.test\n");
+})();
 
 // time formatting
 const epoch = 1798359904;
@@ -188,5 +198,5 @@ assert.deepEqual(recordingFileName({ id: "r1", name: "EverSCANPro_20261227_16285
 	ext: ".mp3",
 });
 assert.deepEqual(recordingFileName({ id: "r1" }), { base: "r1", ext: ".mp3" });
-
-process.stdout.write("PASS importer.test\n");
+assert.deepEqual(recordingFileName({ id: "r1", name: "dir/rec.MP3" }), { base: "rec", ext: ".mp3" });
+assert.deepEqual(recordingFileName({ id: "r1", name: "noext" }), { base: "noext", ext: ".mp3" });

@@ -1,7 +1,4 @@
 import assert from "node:assert/strict";
-import * as fs from "node:fs";
-import * as os from "node:os";
-import * as path from "node:path";
 import { PenClient } from "../src/service/penClient";
 import { RealtimeSession } from "../src/service/realtime";
 import { Cmd } from "../src/protocol/frames";
@@ -45,7 +42,6 @@ function wait(ms: number): Promise<void> {
 
 async function main(): Promise<void> {
 	await server.start();
-	const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "wescan-test-"));
 	const client = new PenClient("127.0.0.1", server.port, 1);
 
 	// connect + handshake
@@ -72,11 +68,10 @@ async function main(): Promise<void> {
 	assert.equal(recordings[0].size, recordingBytes.length);
 
 	// download: pen closes the socket after the last chunk; EOF with full size succeeds
-	const target = path.join(tmpDir, "rec.mp3");
-	const dl = await client.download(recordings[0].id, target, recordings[0].size);
+	const dl = await client.download(recordings[0].id, recordings[0].size);
 	assert.equal(dl.bytes, recordingBytes.length);
 	assert.equal(dl.md5, recordingHash);
-	assert.deepEqual(fs.readFileSync(target), recordingBytes);
+	assert.deepEqual(Buffer.from(dl.data), recordingBytes);
 
 	// after EOF the next request reconnects transparently
 	const statesAfter = await client.checkSync();
@@ -84,12 +79,10 @@ async function main(): Promise<void> {
 	assert.equal(client.isConnected, true);
 
 	// download with wrong expected size must fail with an incomplete error
-	const badTarget = path.join(tmpDir, "rec-bad.mp3");
 	await assert.rejects(
-		() => client.download(recordings[0].id, badTarget, recordingBytes.length + 1),
+		() => client.download(recordings[0].id, recordingBytes.length + 1),
 		/下载中断/,
 	);
-	assert.equal(fs.existsSync(badTarget), false, "partial file removed");
 
 	// SYNC_COMPLETE: fire-and-forget, pen deletes the excerpt and never answers
 	await client.sendAndForget(
@@ -168,7 +161,6 @@ async function main(): Promise<void> {
 	assert.equal(rtClientHolder.client?.isConnected, false);
 
 	await server.stop();
-	fs.rmSync(tmpDir, { recursive: true, force: true });
 	process.stdout.write("PASS client.test\n");
 }
 

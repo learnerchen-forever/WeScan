@@ -14,7 +14,7 @@ WeScan is designed to work across brands and device types. Scanning translation 
 
 ## Requirements
 
-- **Obsidian 1.6.6 or newer on desktop** (Windows, macOS, Linux). The plugin is desktop-only: it uses raw TCP sockets and the local file system, which are not available on mobile.
+- **Obsidian 1.6.6 or newer on desktop** (Windows, macOS, Linux). The plugin is desktop-only: it uses raw TCP sockets and Obsidian's desktop vault API, which are not available on mobile.
 - **A supported smart pen on the same network as the computer.** In practice that means both are joined to the same Wi-Fi or the same phone hotspot. Today the supported device is the EverSCAN pen.
 - **Currently verified firmware:** EverSCAN pen **YX-C02**, firmware **YX2.0.44**. The protocol was reverse-engineered from the official mobile app and verified on that device; other models, vendors and pen types are not supported yet.
 
@@ -87,7 +87,7 @@ Everything is written under **Settings → WeScan → Import folder** (default: 
 | Vocabulary | `WeScan/Vocabulary/<key>.md` | YAML frontmatter (`wescan_id`, `wescan_type: vocabulary`, `created`, `updated`), then a `# key` heading. The pen stores each entry as structured JSON — either a concise entry (pronunciation, definitions, examples) or a detailed Oxford-style entry (senses, examples, phrases, idioms, derivatives) — and WeScan renders it into readable Markdown sections: Pronunciation, Definitions, Examples, Phrases, Idioms, Derivatives. Detailed entries keep the untouched payload in a collapsed "Raw data" callout, and other pen fields go into a fenced JSON block under "Extra fields". Plain-text values are written verbatim. The file name is the headword. |
 | Recording | `WeScan/Recordings/<original name>.<ext>` | The audio file exactly as recorded (for example `EverSCANPro_20261227_162858.mp3`). The download is verified against the size and MD5 checksum the pen reports before it is placed in the vault; a mismatch aborts the import and leaves nothing behind. |
 
-The folder is checked against both Obsidian's index and the disk, so a name clash with any existing file (even one Obsidian has not indexed yet) still produces a suffixed name.
+The folder is checked against both Obsidian's index and the vault adapter, so a name clash with any existing file (even one Obsidian has not indexed yet) still produces a suffixed name.
 
 ### Live note
 
@@ -151,7 +151,7 @@ The pen speaks a plain TCP protocol on port 12345; it does not advertise itself 
 | "No pen found" | Pen is on and awake; pen and computer are on the same Wi-Fi or hotspot; the network does not isolate clients (guest Wi-Fi and some hotspots do); the computer's firewall allows Obsidian to make outgoing connections. Enter the address manually and try **Test**. |
 | Test times out | Wrong address, or the pen is on a different subnet. The address changes when the pen reconnects to a different network. |
 | Live note starts but nothing appears | The note with the cursor must be the active editor; on the pen, live-note mode must actually be started after WeScan shows "listening". |
-| Recording import fails checksum | The download was interrupted or the pen's record is stale. Refresh and try again; the partial file is discarded. |
+| Recording import fails checksum | The download was interrupted or the pen's record is stale. Refresh and try again; the download is discarded. |
 | A file was renamed to `name (2).md` | A file with that name already existed. WeScan never overwrites; delete or rename the old file if you want the plain name. |
 
 ---
