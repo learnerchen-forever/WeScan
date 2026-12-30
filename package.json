@@ -1,6 +1,6 @@
 {
   "name": "obsidian-wescan",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Import excerpts, vocabulary, recordings and live notes from an EverSCAN smart pen into your Obsidian vault.",
   "license": "MIT",
   "main": "main.js",

@@ -2,10 +2,9 @@ import { ItemView, Notice, TFile, WorkspaceLeaf } from "obsidian";
 import { t, I18nKey } from "../i18n";
 import { ICON_LIBRARY } from "../icons";
 import { confirmDialog } from "../modals/confirmModal";
-import { compactText, formatBytes, formatEpochMs, formatEpochSeconds } from "../service/format";
+import { compactText, formatBytes, formatEpochMs, vocabularyPreview } from "../service/format";
 import type {
 	ExcerptItem,
-	HistoryItem,
 	LibraryItem,
 	RecordingItem,
 	ResourceType,
@@ -16,24 +15,25 @@ import type { PendingItem, PenSnapshot } from "../main";
 
 export const VIEW_TYPE_WESCAN_MANAGER = "wescan-manager";
 
-const TYPE_BADGE_KEY: readonly I18nKey[] = [
-	"view.typeBadge.excerpt",
-	"view.typeBadge.vocabulary",
-	"view.typeBadge.recording",
+const TYPE_ORDER: readonly ResourceType[] = [0, 1, 2];
+const TYPE_LABEL_KEY: readonly I18nKey[] = [
+	"view.type.excerpt",
+	"view.type.vocabulary",
+	"view.type.recording",
 ];
 
-type TabKey = "pending" | "history" | "synced";
+/** Source segment inside one data type: on the pen, cached off-pen, or local files. */
+type SourceKey = "pen" | "cache" | "local";
 
-/** One row of either the pending queue or the local history. */
+/** One row of the on-pen or cached list. */
 interface Entry {
 	key: string;
 	type: ResourceType;
 	id: string;
 	title: string;
-	subtitle: string;
+	preview: string;
+	meta: string;
 	item: PendingItem;
-	/** Set for rows that come from the local history cache. */
-	history?: HistoryItem;
 }
 
 interface TypeCounts {
@@ -53,19 +53,22 @@ function countTypes(entries: Entry[]): TypeCounts {
 }
 
 /**
- * Workspace view listing what is on the pen (pending), what WeScan has seen
- * before (history cache) and what is already in the vault (imported files).
- * Browsing and importing never touch pen state; deleting only removes data
- * from the pen and never deletes files in the vault.
+ * Data manager organized the same way as the pen's own companion app:
+ * first by data type (excerpts / vocabulary / recordings), then by source
+ * (on the pen / local vault / cached off-pen items).
+ *
+ * Browsing and importing never touch pen sync state, and WeScan never deletes
+ * files in the vault. Only items already imported into the vault can be
+ * deleted from the pen.
  */
 export class ManagerView extends ItemView {
-	private tab: TabKey = "pending";
+	private type: ResourceType = 0;
+	private source: SourceKey = "pen";
 	private snapshot: PenSnapshot | null = null;
 	private loading = false;
 	private busy = false;
 	private statusText = "";
 	private errorText = "";
-	private selected = new Set<string>();
 	private refreshToken = 0;
 
 	private headerEl!: HTMLElement;
@@ -129,7 +132,6 @@ export class ManagerView extends ItemView {
 			});
 			if (token !== this.refreshToken) return;
 			this.snapshot = snapshot;
-			this.pruneSelection();
 		} catch (err) {
 			if (token !== this.refreshToken) return;
 			// Never keep presenting the previous pen listing as current: if the
@@ -140,108 +142,85 @@ export class ManagerView extends ItemView {
 			if (token === this.refreshToken) {
 				this.loading = false;
 				this.statusText = "";
-				this.pruneSelection();
 				this.renderAll();
 			}
 		}
 	}
 
-	private buildPendingEntries(): Entry[] {
+	private pendingItems(type: ResourceType): PendingItem[] {
 		const snapshot = this.snapshot;
 		if (!snapshot) return [];
-		const entries: Entry[] = [];
+		if (type === 0) return snapshot.excerpts;
+		if (type === 1) return snapshot.vocabulary;
+		return snapshot.recordings;
+	}
 
-		for (const item of snapshot.excerpts) {
-			const text = compactText(item.content, 120);
-			const parts = [
-				text,
-				formatEpochSeconds(item.create_time),
-				formatBytes(item.size ?? Buffer.byteLength(item.content ?? "", "utf8")),
-			].filter((p) => p.length > 0);
-			entries.push({
-				key: `pending:0:${item.id}`,
-				type: 0,
-				id: item.id,
-				item,
-				title: this.plugin.displayTitle(0, item),
-				subtitle: parts.join(" · "),
-			});
+	private pendingCount(type: ResourceType): number | null {
+		if (!this.snapshot) return null;
+		return this.pendingItems(type).length;
+	}
+
+	private localItems(type: ResourceType): LibraryItem[] {
+		return this.plugin.library.sortedByImportDesc().filter((item) => item.type === type);
+	}
+
+	private describeItem(type: ResourceType, item: PendingItem): { title: string; preview: string; meta: string } {
+		const title = this.plugin.displayTitle(type, item);
+		if (type === 0) {
+			const excerpt = item as ExcerptItem;
+			return { title, preview: compactText(excerpt.content, 120), meta: "" };
 		}
-		for (const item of snapshot.vocabulary) {
-			const parts = [
-				compactText(typeof item.value === "string" ? item.value : "", 120),
-				formatEpochSeconds(item.create_time),
-			].filter((p) => p.length > 0);
-			entries.push({
-				key: `pending:1:${item.id}`,
-				type: 1,
-				id: item.id,
-				item,
-				title: this.plugin.displayTitle(1, item),
-				subtitle: parts.join(" · "),
-			});
+		if (type === 1) {
+			const vocab = item as VocabularyItem;
+			return { title, preview: vocabularyPreview(vocab, 90), meta: "" };
 		}
-		for (const item of snapshot.recordings) {
-			const parts = [formatBytes(item.size), item.name ?? ""].filter((p) => p.length > 0);
+		const recording = item as RecordingItem;
+		return { title, preview: "", meta: formatBytes(recording.size) };
+	}
+
+	private buildPenEntries(type: ResourceType): Entry[] {
+		const entries: Entry[] = [];
+		for (const item of this.pendingItems(type)) {
+			const info = this.describeItem(type, item);
 			entries.push({
-				key: `pending:2:${item.id}`,
-				type: 2,
+				key: `pen:${type}:${item.id}`,
+				type,
 				id: item.id,
+				title: info.title,
+				preview: info.preview,
+				meta: info.meta,
 				item,
-				title: this.plugin.displayTitle(2, item),
-				subtitle: parts.join(" · "),
 			});
 		}
 		return entries;
 	}
 
-	private historySubtitle(record: HistoryItem): string {
-		const parts: string[] = [];
-		if (record.type === 0) {
-			const excerpt = record.item as ExcerptItem;
-			const text = compactText(excerpt.content, 100);
-			if (text) parts.push(text);
-			if (typeof excerpt.size === "number") parts.push(formatBytes(excerpt.size));
-		} else if (record.type === 1) {
-			const vocab = record.item as VocabularyItem;
-			const value = compactText(typeof vocab.value === "string" ? vocab.value : "", 100);
-			if (value) parts.push(value);
-		} else {
-			const recording = record.item as RecordingItem;
-			if (recording.name) parts.push(recording.name);
-			if (typeof recording.size === "number") parts.push(formatBytes(recording.size));
-		}
-		parts.push(t("view.lastSeen", { time: formatEpochMs(record.lastSeenAt) }));
-		return parts.join(" · ");
-	}
-
-	/** History rows: everything WeScan has seen that is not in the queue right now. */
-	private buildHistoryEntries(pending: Entry[]): Entry[] {
-		const pendingIds = new Set(pending.map((e) => `${e.type}:${e.id}`));
+	/**
+	 * Items WeScan has cached before that are no longer on the pen and have not
+	 * been imported (for example, synced away by the official app). Only shows
+	 * up when such items exist, so the common view stays two-segment simple.
+	 */
+	private buildCacheEntries(type: ResourceType): Entry[] {
+		const pendingIds = new Set(this.pendingItems(type).map((item) => item.id));
 		const entries: Entry[] = [];
 		for (const record of this.plugin.history.sortedByLastSeenDesc()) {
-			if (pendingIds.has(`${record.type}:${record.id}`)) continue;
+			if (record.type !== type) continue;
+			if (record.deletedFromPenAt !== undefined) continue;
+			if (pendingIds.has(record.id)) continue;
+			if (this.plugin.library.find(record.id, type)) continue;
+			const info = this.describeItem(type, record.item);
+			const seen = t("view.lastSeen", { time: formatEpochMs(record.lastSeenAt) });
 			entries.push({
-				key: `history:${record.type}:${record.id}`,
-				type: record.type,
+				key: `cache:${type}:${record.id}`,
+				type,
 				id: record.id,
 				title: record.title || t("view.untitled"),
-				subtitle: this.historySubtitle(record),
+				preview: info.preview,
+				meta: [info.meta, seen].filter((part) => part.length > 0).join(" · "),
 				item: record.item,
-				history: record,
 			});
 		}
 		return entries;
-	}
-
-	private pruneSelection(): void {
-		const pending = this.buildPendingEntries();
-		const valid = new Set<string>();
-		for (const entry of pending) valid.add(entry.key);
-		for (const entry of this.buildHistoryEntries(pending)) valid.add(entry.key);
-		for (const key of [...this.selected]) {
-			if (!valid.has(key)) this.selected.delete(key);
-		}
 	}
 
 	// -- action rules -----------------------------------------------------------
@@ -249,23 +228,6 @@ export class ManagerView extends ItemView {
 	/** The vault already holds an imported copy of this item. */
 	private isImported(entry: Entry): boolean {
 		return Boolean(this.plugin.library.find(entry.id, entry.type));
-	}
-
-	private isDeletedFromPen(entry: Entry): boolean {
-		return entry.history?.deletedFromPenAt !== undefined;
-	}
-
-	/**
-	 * Only items already imported into the vault may be deleted from the pen:
-	 * deleting the only copy of the user's data must never be possible here.
-	 */
-	private isDeletableFromPen(entry: Entry): boolean {
-		return !this.isDeletedFromPen(entry) && this.isImported(entry);
-	}
-
-	/** An item deleted from the pen before it was imported has no local copy left. */
-	private isImportableFromHistory(entry: Entry): boolean {
-		return !this.isDeletedFromPen(entry) && !this.isImported(entry);
 	}
 
 	// -- rendering --------------------------------------------------------------
@@ -289,23 +251,23 @@ export class ManagerView extends ItemView {
 		if (snapshot) {
 			const addr = `${snapshot.address.host}:${snapshot.address.port}`;
 			const info = snapshot.info ?? {};
-			const hasInfo = Boolean(info.device_model || info.firmware_version);
+			const model = (info.device_model ?? "").trim();
 			label.createSpan({ cls: "wescan-dot wescan-dot-ok" });
 			label.createSpan({
-				text: hasInfo
-					? t("view.penLabel", {
-							host: addr,
-							model: info.device_model ?? "?",
-							fw: info.firmware_version ?? "?",
-						})
-					: t("view.penLabelNoInfo", { host: addr }),
+				text: model
+					? t("view.penConnected", { host: addr, model })
+					: t("view.penConnectedNoModel", { host: addr }),
 			});
-		} else if (!this.loading) {
-			label.createSpan({ cls: "wescan-dot" });
-			label.createSpan({ text: t("view.disconnected") });
-		} else {
+			const details = [info.device_model, info.firmware_version ? `fw ${info.firmware_version}` : ""]
+				.filter((part) => Boolean(part))
+				.join(" · ");
+			if (details) label.title = details;
+		} else if (this.loading) {
 			label.createSpan({ cls: "wescan-dot wescan-dot-busy" });
 			label.createSpan({ text: t("view.connecting") });
+		} else {
+			label.createSpan({ cls: "wescan-dot" });
+			label.createSpan({ text: t("view.disconnected") });
 		}
 
 		const refreshBtn = el.createEl("button", { cls: "wescan-btn wescan-refresh", text: t("view.refresh") });
@@ -336,17 +298,15 @@ export class ManagerView extends ItemView {
 		const main = this.mainEl;
 		main.empty();
 
-		const pending = this.buildPendingEntries();
-		const history = this.buildHistoryEntries(pending);
-		const libraryItems = this.plugin.library.sortedByImportDesc();
+		const penEntries = this.buildPenEntries(this.type);
+		const cacheEntries = this.buildCacheEntries(this.type);
+		const localItems = this.localItems(this.type);
+		// After the last cached item is imported, its segment disappears: show local files.
+		if (this.source === "cache" && cacheEntries.length === 0) this.source = "local";
 
-		const tabs = main.createDiv({ cls: "wescan-tabs" });
-		this.renderTab(tabs, "pending", t("view.tab.pending", { n: pending.length }));
-		this.renderTab(tabs, "history", t("view.tab.history", { n: history.length }));
-		this.renderTab(tabs, "synced", t("view.tab.synced", { n: libraryItems.length }));
+		this.renderTypeTabs(main);
 
-		// A failed refresh only affects the live queue; local tabs stay usable.
-		if (this.errorText && this.tab === "pending") {
+		if (this.errorText && this.source === "pen") {
 			const banner = main.createDiv({ cls: "wescan-banner wescan-banner-error" });
 			banner.createSpan({ text: this.errorText });
 			const retry = banner.createEl("button", { cls: "wescan-btn", text: t("view.retry") });
@@ -355,244 +315,185 @@ export class ManagerView extends ItemView {
 			});
 		}
 
-		if (this.tab === "pending") this.renderPendingPanel(main, pending);
-		else if (this.tab === "history") this.renderHistoryPanel(main, history);
-		else this.renderSyncedPanel(main, libraryItems);
+		const sourceBar = main.createDiv({ cls: "wescan-source" });
+		this.renderSourceButton(sourceBar, "pen", t("view.source.pen", { n: penEntries.length }));
+		this.renderSourceButton(sourceBar, "local", t("view.source.local", { n: localItems.length }));
+		if (cacheEntries.length > 0) {
+			this.renderSourceButton(sourceBar, "cache", t("view.source.cache", { n: cacheEntries.length }));
+		}
 
-		main.createDiv({ cls: "wescan-footer", text: t("view.footer") });
+		if (this.source === "pen") this.renderPenPanel(main, penEntries);
+		else if (this.source === "cache") this.renderCachePanel(main, cacheEntries);
+		else this.renderLocalPanel(main, localItems);
 	}
 
-	private renderTab(parent: HTMLElement, tab: TabKey, label: string): void {
+	private renderTypeTabs(parent: HTMLElement): void {
+		const tabs = parent.createDiv({ cls: "wescan-tabs" });
+		for (const type of TYPE_ORDER) {
+			const btn = tabs.createEl("button", {
+				cls: `wescan-tab${this.type === type ? " is-active" : ""}`,
+			});
+			btn.disabled = this.busy;
+			btn.createSpan({ text: t(TYPE_LABEL_KEY[type]) });
+			const count = this.pendingCount(type);
+			if (count !== null) {
+				btn.createSpan({ cls: "wescan-tab-count", text: String(count) });
+			}
+			btn.addEventListener("click", () => {
+				if (this.type === type) return;
+				this.type = type;
+				if (this.source === "cache") this.source = "pen";
+				this.renderMain();
+			});
+		}
+	}
+
+	private renderSourceButton(parent: HTMLElement, source: SourceKey, label: string): void {
 		const btn = parent.createEl("button", {
-			cls: `wescan-tab${this.tab === tab ? " is-active" : ""}`,
+			cls: `wescan-source-btn${this.source === source ? " is-active" : ""}`,
 			text: label,
 		});
 		btn.disabled = this.busy;
 		btn.addEventListener("click", () => {
-			if (this.tab === tab) return;
-			this.tab = tab;
+			if (this.source === source) return;
+			this.source = source;
 			this.renderMain();
 		});
 	}
 
-	private createSelectAllButton(toolbar: HTMLElement, entries: Entry[], allSelected: boolean): void {
-		const selectAllBtn = toolbar.createEl("button", {
-			cls: "wescan-btn",
-			text: allSelected ? t("view.selectNone") : t("view.selectAll"),
-		});
-		selectAllBtn.disabled = this.busy || entries.length === 0;
-		selectAllBtn.addEventListener("click", () => {
-			if (allSelected) for (const entry of entries) this.selected.delete(entry.key);
-			else for (const entry of entries) this.selected.add(entry.key);
-			this.renderMain();
-		});
+	private createActionButton(
+		parent: HTMLElement,
+		label: string,
+		modClass: string,
+		handler: () => void,
+	): HTMLButtonElement {
+		const cls = modClass ? `wescan-btn ${modClass}` : "wescan-btn";
+		const button = parent.createEl("button", { cls, text: label });
+		button.disabled = this.busy;
+		button.addEventListener("click", handler);
+		return button;
 	}
 
-	private createCheckbox(row: HTMLElement, entry: Entry): void {
-		const checkbox = row.createEl("input", { type: "checkbox", cls: "wescan-check" });
-		checkbox.checked = this.selected.has(entry.key);
-		checkbox.disabled = this.busy;
-		checkbox.addEventListener("change", () => {
-			if (checkbox.checked) this.selected.add(entry.key);
-			else this.selected.delete(entry.key);
-			this.renderMain();
-		});
-	}
-
-	private createRowMain(row: HTMLElement, entry: Entry): void {
+	private createRowMain(row: HTMLElement, entry: Entry, showImportedBadge: boolean): void {
 		const main = row.createDiv({ cls: "wescan-row-main" });
 		const titleLine = main.createDiv({ cls: "wescan-row-title" });
-		titleLine.createSpan({
-			cls: `wescan-badge wescan-type-${entry.type}`,
-			text: t(TYPE_BADGE_KEY[entry.type]),
-		});
 		titleLine.createSpan({ cls: "wescan-row-name", text: entry.title });
-		if (this.plugin.library.find(entry.id, entry.type)) {
+		if (showImportedBadge && this.isImported(entry)) {
 			titleLine.createSpan({ cls: "wescan-badge wescan-badge-ok", text: t("view.badgeImported") });
 		}
-		if (entry.history?.deletedFromPenAt !== undefined) {
-			titleLine.createSpan({ cls: "wescan-badge wescan-badge-muted", text: t("view.badgeDeletedFromPen") });
-		}
-		if (entry.subtitle) main.createDiv({ cls: "wescan-row-meta", text: entry.subtitle });
+		if (entry.preview) main.createDiv({ cls: "wescan-row-preview", text: entry.preview });
+		if (entry.meta) main.createDiv({ cls: "wescan-row-meta", text: entry.meta });
 	}
 
-	private renderPendingPanel(parent: HTMLElement, entries: Entry[]): void {
+	private renderPenPanel(parent: HTMLElement, entries: Entry[]): void {
 		const panel = parent.createDiv({ cls: "wescan-panel" });
 
+		if (this.errorText && !this.snapshot) return;
 		if (this.loading && !this.snapshot) {
 			panel.createDiv({ cls: "wescan-empty", text: t("view.loadingData") });
 			return;
 		}
-
-		const selectedEntries = entries.filter((e) => this.selected.has(e.key));
-		const allSelected = entries.length > 0 && selectedEntries.length === entries.length;
-		const deletableSelected = selectedEntries.filter((e) => this.isDeletableFromPen(e));
-
-		const toolbar = panel.createDiv({ cls: "wescan-toolbar" });
-		this.createSelectAllButton(toolbar, entries, allSelected);
-
-		const importSelectedBtn = toolbar.createEl("button", {
-			cls: "wescan-btn mod-cta",
-			text: t("view.importSelected", { n: selectedEntries.length }),
-		});
-		importSelectedBtn.disabled = this.busy || selectedEntries.length === 0;
-		importSelectedBtn.addEventListener("click", () => {
-			void this.importEntries(selectedEntries);
-		});
-
-		const importAllBtn = toolbar.createEl("button", {
-			cls: "wescan-btn",
-			text: t("view.importAll", { n: entries.length }),
-		});
-		importAllBtn.disabled = this.busy || entries.length === 0;
-		importAllBtn.addEventListener("click", () => {
-			void this.importEntries(entries);
-		});
-
-		const deleteBtn = toolbar.createEl("button", {
-			cls: "wescan-btn mod-warning",
-			text: t("view.deleteSelectedPen", { n: deletableSelected.length }),
-			title: t("view.deleteNeedsImport"),
-		});
-		deleteBtn.disabled = this.busy || deletableSelected.length === 0;
-		deleteBtn.addEventListener("click", () => {
-			void this.deletePenEntries(deletableSelected);
-		});
-
 		if (entries.length === 0) {
-			panel.createDiv({ cls: "wescan-empty", text: t("view.empty.pending") });
+			panel.createDiv({ cls: "wescan-empty", text: t("view.empty.pen") });
 			return;
 		}
 
+		const unimported = entries.filter((entry) => !this.isImported(entry));
+		const imported = entries.filter((entry) => this.isImported(entry));
+		const toolbar = panel.createDiv({ cls: "wescan-toolbar" });
+		if (unimported.length > 0) {
+			this.createActionButton(toolbar, t("view.importAll", { n: unimported.length }), "mod-cta", () => {
+				void this.importEntries(unimported);
+			});
+		}
+		if (imported.length > 0) {
+			this.createActionButton(
+				toolbar,
+				t("view.deleteAllImported", { n: imported.length }),
+				"mod-warning",
+				() => {
+					void this.deletePenEntries(imported);
+				},
+			);
+		}
+
 		const list = panel.createDiv({ cls: "wescan-list" });
-		for (const entry of entries) this.renderPendingRow(list, entry);
+		for (const entry of entries) this.renderPenRow(list, entry);
 	}
 
-	private renderPendingRow(list: HTMLElement, entry: Entry): void {
+	private renderPenRow(list: HTMLElement, entry: Entry): void {
 		const row = list.createDiv({ cls: "wescan-row" });
-		this.createCheckbox(row, entry);
-		this.createRowMain(row, entry);
+		this.createRowMain(row, entry, true);
 
 		const actions = row.createDiv({ cls: "wescan-row-actions" });
-		const importBtn = actions.createEl("button", { cls: "wescan-btn", text: t("view.import") });
-		importBtn.disabled = this.busy;
-		importBtn.addEventListener("click", () => {
-			void this.importEntries([entry]);
-		});
-		if (this.isDeletableFromPen(entry)) {
-			const deleteBtn = actions.createEl("button", {
-				cls: "wescan-btn mod-warning",
-				text: t("view.deleteFromPen"),
+		const imported = this.isImported(entry);
+		const lib = this.plugin.library.find(entry.id, entry.type);
+		if (imported && lib) {
+			this.createActionButton(actions, t("view.open"), "", () => {
+				void this.openLocal(lib);
 			});
-			deleteBtn.disabled = this.busy;
-			deleteBtn.addEventListener("click", () => {
+			this.createActionButton(actions, t("view.deleteFromPen"), "mod-warning", () => {
 				void this.deletePenEntries([entry]);
+			});
+		} else {
+			this.createActionButton(actions, t("view.import"), "mod-cta", () => {
+				void this.importEntries([entry]);
 			});
 		}
 	}
 
-	private renderHistoryPanel(parent: HTMLElement, entries: Entry[]): void {
+	private renderCachePanel(parent: HTMLElement, entries: Entry[]): void {
 		const panel = parent.createDiv({ cls: "wescan-panel" });
-		const selectedEntries = entries.filter((e) => this.selected.has(e.key));
-		const allSelected = entries.length > 0 && selectedEntries.length === entries.length;
-		const importableSelected = selectedEntries.filter((e) => this.isImportableFromHistory(e));
-		const deletableSelected = selectedEntries.filter((e) => this.isDeletableFromPen(e));
-
+		const unimported = entries.filter((entry) => !this.isImported(entry));
 		const toolbar = panel.createDiv({ cls: "wescan-toolbar" });
-		this.createSelectAllButton(toolbar, entries, allSelected);
-
-		const importSelectedBtn = toolbar.createEl("button", {
-			cls: "wescan-btn mod-cta",
-			text: t("view.importSelected", { n: importableSelected.length }),
-		});
-		importSelectedBtn.disabled = this.busy || importableSelected.length === 0;
-		importSelectedBtn.addEventListener("click", () => {
-			void this.importEntries(importableSelected);
-		});
-
-		const deleteBtn = toolbar.createEl("button", {
-			cls: "wescan-btn mod-warning",
-			text: t("view.deleteSelectedPen", { n: deletableSelected.length }),
-			title: t("view.deleteNeedsImport"),
-		});
-		deleteBtn.disabled = this.busy || deletableSelected.length === 0;
-		deleteBtn.addEventListener("click", () => {
-			void this.deletePenEntries(deletableSelected);
-		});
-
-		if (entries.length === 0) {
-			panel.createDiv({ cls: "wescan-empty", text: t("view.empty.history") });
-			return;
+		if (unimported.length > 0) {
+			this.createActionButton(toolbar, t("view.importAll", { n: unimported.length }), "mod-cta", () => {
+				void this.importEntries(unimported);
+			});
 		}
 
 		const list = panel.createDiv({ cls: "wescan-list" });
-		for (const entry of entries) this.renderHistoryRow(list, entry);
+		for (const entry of entries) this.renderCacheRow(list, entry);
 	}
 
-	private renderHistoryRow(list: HTMLElement, entry: Entry): void {
+	private renderCacheRow(list: HTMLElement, entry: Entry): void {
 		const row = list.createDiv({ cls: "wescan-row" });
-		this.createCheckbox(row, entry);
-		this.createRowMain(row, entry);
+		this.createRowMain(row, entry, false);
 
 		const actions = row.createDiv({ cls: "wescan-row-actions" });
 		const lib = this.plugin.library.find(entry.id, entry.type);
 		if (lib) {
-			const openBtn = actions.createEl("button", { cls: "wescan-btn", text: t("view.open") });
-			openBtn.disabled = this.busy;
-			openBtn.addEventListener("click", () => {
+			this.createActionButton(actions, t("view.open"), "", () => {
 				void this.openLocal(lib);
 			});
-		} else if (this.isImportableFromHistory(entry)) {
-			const importBtn = actions.createEl("button", { cls: "wescan-btn", text: t("view.import") });
-			importBtn.disabled = this.busy;
-			importBtn.addEventListener("click", () => {
-				void this.importEntries([entry]);
-			});
 		} else {
-			actions.createSpan({ cls: "wescan-row-note", text: t("view.notImportable") });
-		}
-		if (this.isDeletableFromPen(entry)) {
-			const deleteBtn = actions.createEl("button", {
-				cls: "wescan-btn mod-warning",
-				text: t("view.deleteFromPen"),
-			});
-			deleteBtn.disabled = this.busy;
-			deleteBtn.addEventListener("click", () => {
-				void this.deletePenEntries([entry]);
+			this.createActionButton(actions, t("view.import"), "mod-cta", () => {
+				void this.importEntries([entry]);
 			});
 		}
 	}
 
-	/** Imported files: a read-only list. WeScan never deletes vault files. */
-	private renderSyncedPanel(parent: HTMLElement, items: LibraryItem[]): void {
+	/** Local vault files: read-only. WeScan never deletes vault files. */
+	private renderLocalPanel(parent: HTMLElement, items: LibraryItem[]): void {
 		const panel = parent.createDiv({ cls: "wescan-panel" });
-
 		if (items.length === 0) {
-			panel.createDiv({ cls: "wescan-empty", text: t("view.empty.synced") });
+			panel.createDiv({ cls: "wescan-empty", text: t("view.empty.local") });
 			return;
 		}
 
 		const list = panel.createDiv({ cls: "wescan-list" });
 		for (const item of items) {
 			const row = list.createDiv({ cls: "wescan-row" });
-
 			const main = row.createDiv({ cls: "wescan-row-main" });
-			const titleLine = main.createDiv({ cls: "wescan-row-title" });
-			titleLine.createSpan({
-				cls: `wescan-badge wescan-type-${item.type}`,
-				text: t(TYPE_BADGE_KEY[item.type]),
+			main.createDiv({ cls: "wescan-row-title" }).createSpan({
+				cls: "wescan-row-name",
+				text: item.title || t("view.untitled"),
 			});
-			titleLine.createSpan({ cls: "wescan-row-name", text: item.title || t("view.untitled") });
-			const metaParts = [
-				t("view.importedAt", { time: formatEpochMs(item.importedAt) }),
-				item.path,
-			].filter((p) => p.length > 0);
-			main.createDiv({ cls: "wescan-row-meta", text: metaParts.join(" · ") });
+			const meta = [formatBytes(item.size), item.path].filter((part) => part.length > 0).join(" · ");
+			main.createDiv({ cls: "wescan-row-meta", text: meta });
 
 			const actions = row.createDiv({ cls: "wescan-row-actions" });
-			const openBtn = actions.createEl("button", { cls: "wescan-btn", text: t("view.open") });
-			openBtn.disabled = this.busy;
-			openBtn.addEventListener("click", () => {
+			this.createActionButton(actions, t("view.open"), "", () => {
 				void this.openLocal(item);
 			});
 		}
@@ -610,11 +511,11 @@ export class ManagerView extends ItemView {
 	}
 
 	private async importEntries(entries: Entry[]): Promise<void> {
-		// Items deleted from the pen without ever being imported have no local copy.
-		const importable = entries.filter((e) => !this.isDeletedFromPen(e));
+		// Already imported rows are never imported again: duplicates would just
+		// create "(2)" copies in the vault.
+		const importable = entries.filter((entry) => !this.isImported(entry));
 		if (importable.length === 0) {
-			if (entries.length > 0) new Notice(t("view.notImportable"), 6000);
-			else new Notice(t("notice.importNothing"));
+			new Notice(t("notice.importNothing"), 4000);
 			return;
 		}
 		if (this.busy) {
@@ -629,7 +530,7 @@ export class ManagerView extends ItemView {
 		this.renderAll();
 
 		try {
-			const tasks = importable.map((e) => ({ type: e.type, item: e.item }));
+			const tasks = importable.map((entry) => ({ type: entry.type, item: entry.item }));
 			const summary = await this.plugin.importItems(tasks, (current, total, title) => {
 				this.setStatus(t("view.busyImporting", { current, total, title }));
 			});
@@ -647,13 +548,13 @@ export class ManagerView extends ItemView {
 		} finally {
 			this.busy = false;
 			this.statusText = "";
-			this.pruneSelection();
 			this.renderAll();
 		}
 	}
 
 	private async deletePenEntries(entries: Entry[]): Promise<void> {
-		const deletable = entries.filter((e) => this.isDeletableFromPen(e));
+		// Only items already imported into the vault may leave the pen.
+		const deletable = entries.filter((entry) => this.isImported(entry));
 		if (deletable.length === 0) {
 			new Notice(t("view.deleteNeedsImport"), 7000);
 			return;
@@ -680,9 +581,8 @@ export class ManagerView extends ItemView {
 		this.setStatus(t("view.busyDeleting"));
 		this.renderAll();
 		try {
-			await this.plugin.deleteFromPen(deletable.map((e) => ({ id: e.id, type: e.type })));
+			await this.plugin.deleteFromPen(deletable.map((entry) => ({ id: entry.id, type: entry.type })));
 			new Notice(t("notice.deletedFromPen", { count: deletable.length }), 6000);
-			for (const entry of deletable) this.selected.delete(entry.key);
 		} catch (err) {
 			new Notice(t("notice.deleteFailed", { msg: (err as Error).message }), 9000);
 		} finally {

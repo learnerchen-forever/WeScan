@@ -60,10 +60,10 @@ You can run the same checks locally: `npm run check:release` (versions, `version
 
 1. Turn the pen on and make sure it is on the same Wi-Fi / hotspot as your computer.
 2. Open **WeScan** from the ribbon (the book icon on the left) or from the command palette: **WeScan: Open data manager**.
-3. WeScan looks for the pen by itself (see [How the plugin finds the pen](#how-the-plugin-finds-the-pen)). Once connected, the header shows the address, model and firmware, and the tabs list everything on the pen and everything already imported.
-4. Tick what you want and import it, or import everything at once.
+3. WeScan looks for the pen by itself (see [How the plugin finds the pen](#how-the-plugin-finds-the-pen)). Once connected, the header shows the address and model; data is grouped by type (Excerpts / Vocabulary / Recordings), and each type is split into On pen and Local.
+4. Import single items or click Import all on the pen side. Already imported items are never imported twice.
 
-If your network does not allow automatic discovery, enter the pen's address once in **Settings → WeScan → Pen address** and use **Test connection** there.
+If your network does not allow automatic discovery, enter the pen's address once in **Settings → WeScan → Pen address** and use **Test** there.
 
 ---
 
@@ -71,18 +71,21 @@ If your network does not allow automatic discovery, enter the pen's address once
 
 ### Data manager
 
-A dedicated view, opened from the ribbon or the command palette. It has three tabs:
+A dedicated view, opened from the ribbon or the command palette. Data is organized in two levels:
 
-| Tab | What it lists | What you can do |
-|------|---------------|-----------------|
-| **On pen (n)** | Everything in the pen's pending-sync queue, grouped visually by type: excerpts, vocabulary, recordings. Items you have already imported carry an "imported" badge. | Import selected, Import all, Delete from pen (imported items only). Each row has an Import button; imported rows also get a Delete button. |
-| **History (n)** | Items WeScan has listed before that are no longer in the pending queue — for example because the official app synced them, or because you deleted them from the pen here. WeScan keeps the item text (excerpt, vocabulary) cached locally so it stays viewable and importable. | Import from the local cache (recordings are still downloaded from the pen; items deleted before they were imported can no longer be imported), open an imported file, delete the item from the pen by its saved id (imported items only). |
-| **Imported (n)** | The local library of files WeScan has brought into the vault, with import time and path. | Open in Obsidian. Read-only: WeScan never deletes files in your vault. |
+- Top level: data type — **Excerpts / Vocabulary / Recordings**. The badge shows how many items of that type are waiting on the pen.
+- Below the type: source — **On pen (n)** and **Local (n)**. If WeScan has cached items that were seen before, are no longer on the pen and have not been imported, an extra **Cached (n)** segment appears.
+
+| Source | What it lists | What you can do |
+|--------|---------------|-----------------|
+| **On pen** | Items of this type in the pen's pending-sync queue; imported ones carry an "Imported" badge. | Import one item, Import all (only items not imported yet), open an imported file, Delete from pen (imported items only — per item or in bulk via "Delete imported from pen"). |
+| **Local** | Files of this type already imported into the vault, with path and size. | Open in Obsidian. Read-only: WeScan never deletes files in your vault. |
+| **Cached** (only when there is something to import) | Items WeScan listed before that are no longer on the pen and not yet imported (for example, synced away by the official app). | Import from the local cache (recordings are still downloaded from the pen). |
 
 - **Browsing and importing never change the pen's sync state.** The list is fetched with read-only requests; no "sync complete" acknowledgement is sent for anything you import, so the pen keeps its own state untouched. (This also means an item stays on the pen until you delete it there.)
-- **Import brings files into the vault.** Excerpts and vocabulary become Markdown notes, recordings become audio files. File names are cleaned of characters that are invalid on the file system or in Obsidian links, and a name that already exists is never overwritten — the new file gets a ` (2)`, ` (3)`, … suffix.
-- **Deleting only ever affects the pen, and only imported items can be deleted.** Delete from pen permanently removes the selected items from the pen. A confirmation dialog lists how many excerpts, vocabulary entries and recordings will be removed. It cannot be undone, and **it never deletes files already imported into Obsidian** — clean those up in Obsidian itself if you want to. To never destroy the only copy of your data, the Delete button only appears on items already imported into the vault, and bulk delete only acts on the imported items in the selection; import anything else first. This rule applies on both the On pen tab and the History tab (there it uses the saved id, so it still reaches items that are on the pen but no longer in its queue). Deletions are sent in batches and then confirmed by polling the pen's pending counts (up to about 8 seconds); if the pen does not confirm, WeScan reports the failure, does not mark the history records as deleted, and refreshes to show what is still on the pen.
-- **History is a local cache of what WeScan has seen.** Every time WeScan lists the pen, it remembers each item's id, metadata and text. Once an item leaves the pending queue it moves to the History tab instead of disappearing. Items deleted from the pen here stay listed with a "deleted from pen" badge. Records that were never imported can still be imported from the cache, but an item deleted from the pen before it was imported can no longer be imported (no Import button is shown): it is gone from the pen and no complete copy exists locally. Recordings keep only their metadata and are downloaded from the pen when imported. History keeps at most 2000 items (oldest-seen are dropped first).
+- **Import brings files into the vault, and never imports twice.** Excerpts and vocabulary become Markdown notes, recordings become audio files. File names are cleaned of characters that are invalid on the file system or in Obsidian links, and a name that already exists is never overwritten — a different item with the same name gets a ` (2)`, ` (3)`, … suffix. Items already imported are skipped, so no duplicate copies are created.
+- **Deleting only ever affects the pen, and only imported items can be deleted.** Delete from pen permanently removes the selected items from the pen. A confirmation dialog lists how many excerpts, vocabulary entries and recordings will be removed. It cannot be undone, and **it never deletes files already imported into Obsidian** — clean those up in Obsidian itself if you want to. To never destroy the only copy of your data, the Delete button only appears on items already imported into the vault, and the bulk clean-up only counts imported items; import anything else first. Deletions are sent in batches and then confirmed by polling the pen's pending counts (up to about 8 seconds); if the pen does not confirm, WeScan reports the failure and refreshes to show what is still on the pen.
+- **WeScan still caches items it has seen.** Every time WeScan lists the pen, it remembers each item's id, metadata and text. After an item leaves the pending queue it does not disappear: imported ones live under Local, while unimported ones still show under Cached and can be imported from the cache. An item deleted from the pen before it was imported can no longer be imported. Recordings keep only their metadata and are downloaded from the pen when imported. The cache keeps at most 2000 items (oldest-seen are dropped first).
 
 ### Where imported files go
 
@@ -112,11 +115,9 @@ Live note turns the pen into a text input for the note you are editing.
 
 | Setting | Description |
 |---------|-------------|
-| **Pen address** | The last known address of the pen. Commands try it first, then scan the local network. Filled in automatically after a successful discovery or test. |
-| **Port** | Default `12345`. Only change this if your pen has been configured differently. |
-| **Find pen** | Runs the same local-network discovery as the commands and writes the address it finds into **Pen address** (with a short result line). Use it after the pen's IP changes — for example when switching from a Windows hotspot to your normal Wi-Fi. |
-| **Manual connection test** | Connects to exactly the address above — no network scan — and shows the model, firmware, serial number and how many excerpts, vocabulary entries and recordings are waiting. Failures show the reason. This is the quickest way to diagnose a networking problem. |
-| **Import folder** | Vault folder for imported files. Subfolders (`Excerpts`, `Vocabulary`, `Recordings`) are created as needed. |
+| **Pen address** | The last known address of the pen, with the port in the small box beside it (default `12345`; only change it if your pen was configured differently). Commands try it first, then scan the local network. Filled in automatically after a successful discovery or test. Leave empty to always discover. |
+| **Connection check** | **Find pen** scans the local network, fills the address found above and shows the result — use it after the pen's IP changes. **Test** connects to exactly the address above (no network scan) and reports the model plus how many excerpts, vocabulary entries and recordings are waiting, or the failure reason. |
+| **Import folder** | Vault folder for imported files, split into `Excerpts`, `Vocabulary` and `Recordings` subfolders (created as needed). |
 | **Skip repeated chunks / One chunk per line** | Live-note behaviour, see above. |
 
 ---
@@ -129,7 +130,7 @@ Every command that needs the pen runs the same discovery:
 2. **Otherwise, scan the local network.** WeScan takes every non-loopback IPv4 interface of the computer that has a private or link-local address, sweeps TCP port `12345` across the local `/24` of each interface (never more than 254 hosts per interface), and probes each host that accepts the connection with a real handshake and device-info request. The first host that proves to be an EverSCAN pen wins.
 3. The working address is saved back to Settings, so the next command connects immediately.
 
-The pen speaks a plain TCP protocol on port 12345; it does not advertise itself via mDNS, and the official app learns the address over Bluetooth, which a desktop Obsidian plugin cannot use. Discovery therefore relies on the saved address and the local port sweep. The sweep only sends connection attempts to port 12345 on your own subnets — no other ports, no traffic outside the local network. If automatic discovery fails (for example because the Wi-Fi isolates clients or the pen is on another subnet), type the pen's address in Settings and use **Test connection**. You can find the address in your router's client list or your phone's hotspot device list.
+The pen speaks a plain TCP protocol on port 12345; it does not advertise itself via mDNS, and the official app learns the address over Bluetooth, which a desktop Obsidian plugin cannot use. Discovery therefore relies on the saved address and the local port sweep. The sweep only sends connection attempts to port 12345 on your own subnets — no other ports, no traffic outside the local network. If automatic discovery fails (for example because the Wi-Fi isolates clients or the pen is on another subnet), type the pen's address in Settings and use **Test**. You can find the address in your router's client list or your phone's hotspot device list.
 
 ---
 
@@ -148,7 +149,7 @@ The pen speaks a plain TCP protocol on port 12345; it does not advertise itself 
 - **Protocol coverage:** verified on YX-C02 firmware YX2.0.44. Recording downloads rely on the pen closing the connection after the last chunk; other implementations could behave differently.
 - **Vocabulary notes are rendered from the pen's JSON payloads.** WeScan understands both dictionary formats the pen sends (concise and detailed, distinguished by `dictionary_type`). The detailed format has extra subfields (grammar patterns, verb patterns, labels) that are left in the collapsed "Raw data" callout rather than laid out as prose; `labels` and other metadata stay in the "Extra fields" block.
 - **Live note** inserts plain text at the cursor. It does not interpret markdown, remove duplicates beyond consecutive identical chunks, or reflow the pen's line breaks beyond the "one chunk per line" option.
-- **History only covers what WeScan has seen.** The pen's protocol has no request that lists items already marked as synced, so data the official app synced before WeScan ever listed it cannot be shown. Anything WeScan has listed at least once stays manageable in the History tab. Deleting a history item that is no longer on the pen is a harmless no-op.
+- **Cached history only covers what WeScan has seen.** The pen's protocol has no request that lists items already marked as synced, so data the official app synced before WeScan ever listed it cannot be shown. Anything WeScan has listed at least once stays manageable: imported items under Local, unimported off-pen items under Cached.
 - **One connection at a time is assumed.** If the official mobile app is connected to the pen at the same time, disconnect one of them before using WeScan.
 
 ---
@@ -157,8 +158,8 @@ The pen speaks a plain TCP protocol on port 12345; it does not advertise itself 
 
 | Symptom | Things to check |
 |---------|-----------------|
-| "No pen found" | Pen is on and awake; pen and computer are on the same Wi-Fi or hotspot; the network does not isolate clients (guest Wi-Fi and some hotspots do); the computer's firewall allows Obsidian to make outgoing connections. Enter the address manually and try **Test connection**. |
-| Test connection times out | Wrong address, or the pen is on a different subnet. The address changes when the pen reconnects to a different network. |
+| "No pen found" | Pen is on and awake; pen and computer are on the same Wi-Fi or hotspot; the network does not isolate clients (guest Wi-Fi and some hotspots do); the computer's firewall allows Obsidian to make outgoing connections. Enter the address manually and try **Test**. |
+| Test times out | Wrong address, or the pen is on a different subnet. The address changes when the pen reconnects to a different network. |
 | Live note starts but nothing appears | The note with the cursor must be the active editor; on the pen, live-note mode must actually be started after WeScan shows "listening". |
 | Recording import fails checksum | The download was interrupted or the pen's record is stale. Refresh and try again; the partial file is discarded. |
 | A file was renamed to `name (2).md` | A file with that name already existed. WeScan never overwrites; delete or rename the old file if you want the plain name. |

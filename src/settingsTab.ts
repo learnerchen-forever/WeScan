@@ -1,4 +1,5 @@
 import { App, Notice, PluginSettingTab, Setting } from "obsidian";
+import type { ButtonComponent } from "obsidian";
 import { t } from "./i18n";
 import type WeScanPlugin from "./main";
 
@@ -48,8 +49,6 @@ export class WeScanSettingTab extends PluginSettingTab {
 		containerEl.empty();
 		containerEl.addClass("wescan-settings");
 
-		new Setting(containerEl).setName(t("settings.title")).setHeading();
-
 		const refs: SettingRefs = { hostInputEl: null, portInputEl: null };
 		for (const group of this.buildGroups(refs)) {
 			if (group.heading) {
@@ -84,8 +83,10 @@ export class WeScanSettingTab extends PluginSettingTab {
 						name: t("settings.host.name"),
 						desc: t("settings.host.desc"),
 						render: (setting) => {
+							setting.controlEl.addClass("wescan-addr-control");
 							setting.addText((text) => {
 								refs.hostInputEl = text.inputEl;
+								text.inputEl.addClass("wescan-host-input");
 								text
 									.setPlaceholder("192.168.1.50")
 									.setValue(plugin.settings.penHost)
@@ -93,127 +94,135 @@ export class WeScanSettingTab extends PluginSettingTab {
 										await plugin.updateSettings({ penHost: value.trim() });
 									});
 							});
-						},
-					},
-					{
-						name: t("settings.port.name"),
-						desc: t("settings.port.desc"),
-						render: (setting) => {
 							setting.addText((text) => {
 								refs.portInputEl = text.inputEl;
+								text.inputEl.addClass("wescan-port-input");
 								text.inputEl.type = "number";
 								text.inputEl.min = "1";
 								text.inputEl.max = "65535";
-								text.setValue(String(plugin.settings.penPort)).onChange(async (value) => {
-									const port = Number(value);
-									if (Number.isInteger(port) && port > 0 && port < 65536) {
-										await plugin.updateSettings({ penPort: port });
-									}
-								});
-							});
-						},
-					},
-					{
-						name: t("settings.discover.name"),
-						desc: t("settings.discover.desc"),
-						render: (setting) => {
-							let discovering = false;
-							const discoverResultEl = this.attachResultEl(setting);
-							setting.addButton((button) => {
-								button.setButtonText(t("settings.discover.btn")).onClick(async () => {
-									if (discovering) return;
-									discovering = true;
-									button.setDisabled(true);
-									button.setButtonText(t("settings.discover.searching"));
-									discoverResultEl.removeClass("wescan-result-ok", "wescan-result-error");
-									discoverResultEl.setText("");
-									try {
-										const pen = await plugin.locatePen((kind, detail) => {
-											if (kind === "scanning" && detail) {
-												button.setButtonText(
-													t("settings.discover.progress", {
-														done: detail.done,
-														total: detail.total,
-													}),
-												);
-											} else {
-												button.setButtonText(t("settings.discover.verifying"));
-											}
-										});
-										if (refs.hostInputEl) refs.hostInputEl.value = plugin.settings.penHost;
-										if (refs.portInputEl) refs.portInputEl.value = String(plugin.settings.penPort);
-										const message = t("settings.discover.found", {
-											host: pen.host,
-											port: String(pen.port),
-											model: pen.info?.device_model ?? "?",
-										});
-										discoverResultEl.addClass("wescan-result-ok");
-										discoverResultEl.setText(message);
-										new Notice(message, 6000);
-									} catch {
-										const message = t("notice.penNotFound");
-										discoverResultEl.addClass("wescan-result-error");
-										discoverResultEl.setText(message);
-										new Notice(message, 8000);
-									} finally {
-										discovering = false;
-										button.setDisabled(false);
-										button.setButtonText(t("settings.discover.btn"));
-									}
-								});
-							});
-						},
-					},
-					{
-						name: t("settings.test.name"),
-						desc: t("settings.test.desc"),
-						render: (setting) => {
-							const resultEl = this.attachResultEl(setting);
-							setting.addButton((button) => {
-								button
-									.setButtonText(t("settings.test.btn"))
-									.setCta()
-									.onClick(async () => {
-										const host = plugin.settings.penHost.trim();
-										const port = plugin.settings.penPort;
-										if (!host) {
-											new Notice(t("notice.penNotFound"));
-											return;
+								text
+									.setPlaceholder(t("settings.port.placeholder"))
+									.setValue(String(plugin.settings.penPort))
+									.onChange(async (value) => {
+										const port = Number(value);
+										if (Number.isInteger(port) && port > 0 && port < 65536) {
+											await plugin.updateSettings({ penPort: port });
 										}
-										button.setDisabled(true);
-										button.setButtonText(t("settings.test.testing"));
+									});
+							});
+						},
+					},
+					{
+						name: t("settings.connect.name"),
+						desc: t("settings.connect.desc"),
+						render: (setting) => {
+							let busy = false;
+							let discoverBtn: ButtonComponent | null = null;
+							let testBtn: ButtonComponent | null = null;
+							const setBusy = (value: boolean): void => {
+								busy = value;
+								discoverBtn?.setDisabled(value);
+								testBtn?.setDisabled(value);
+							};
+							const resultEl = this.attachResultEl(setting);
+
+							setting.addButton((button) => {
+								discoverBtn = button;
+								button.setButtonText(t("settings.discover.btn")).setCta();
+								button.onClick(() => {
+									if (busy) return;
+									void (async () => {
+										setBusy(true);
+										button.setButtonText(t("settings.discover.searching"));
+										resultEl.removeClass("wescan-result-ok", "wescan-result-error");
 										resultEl.setText("");
-										const result = await plugin.testConnection(host, port);
-										button.setDisabled(false);
-										button.setButtonText(t("settings.test.btn"));
-										if (result.ok) {
-											const info = result.info ?? {};
-											const states = result.states ?? [];
-											const countOf = (type: number): number =>
-												states.find((s) => s.type === type)?.count ?? 0;
-											const hasInfo = Boolean(info.device_model || info.firmware_version || info.sn);
-											const message = hasInfo
-												? t("notice.testSuccess", {
-														model: info.device_model ?? "?",
-														fw: info.firmware_version ?? "?",
-														sn: info.sn ?? "?",
-														excerpts: countOf(0),
-														vocabulary: countOf(1),
-														recordings: countOf(2),
-													})
-												: t("notice.testSuccessNoInfo", { host: `${host}:${port}` });
-											resultEl.removeClass("wescan-result-error");
+										try {
+											const pen = await plugin.locatePen((kind, detail) => {
+												if (kind === "scanning" && detail) {
+													button.setButtonText(
+														t("settings.discover.progress", {
+															done: detail.done,
+															total: detail.total,
+														}),
+													);
+												} else {
+													button.setButtonText(t("settings.discover.verifying"));
+												}
+											});
+											if (refs.hostInputEl) refs.hostInputEl.value = plugin.settings.penHost;
+											if (refs.portInputEl) refs.portInputEl.value = String(plugin.settings.penPort);
+											const message = t("settings.discover.found", {
+												host: pen.host,
+												port: String(pen.port),
+												model: pen.info?.device_model ?? "?",
+											});
 											resultEl.addClass("wescan-result-ok");
 											resultEl.setText(message);
 											new Notice(message, 6000);
-										} else {
-											const message = t("settings.test.failed", { msg: result.error ?? "" });
-											resultEl.removeClass("wescan-result-ok");
+										} catch {
+											const message = t("notice.penNotFound");
 											resultEl.addClass("wescan-result-error");
 											resultEl.setText(message);
 											new Notice(message, 8000);
+										} finally {
+											setBusy(false);
+											button.setButtonText(t("settings.discover.btn"));
 										}
-									});
+									})();
+								});
+							});
+
+							setting.addButton((button) => {
+								testBtn = button;
+								button.setButtonText(t("settings.test.btn"));
+								button.onClick(() => {
+									if (busy) return;
+									const host = plugin.settings.penHost.trim();
+									const port = plugin.settings.penPort;
+									if (!host) {
+										new Notice(t("notice.penNotFound"));
+										return;
+									}
+									void (async () => {
+										setBusy(true);
+										button.setButtonText(t("settings.test.testing"));
+										resultEl.removeClass("wescan-result-ok", "wescan-result-error");
+										resultEl.setText("");
+										try {
+											const result = await plugin.testConnection(host, port);
+											if (result.ok) {
+												const info = result.info ?? {};
+												const states = result.states ?? [];
+												const countOf = (type: number): number =>
+													states.find((state) => state.type === type)?.count ?? 0;
+												const hasInfo = Boolean(
+													info.device_model || info.firmware_version || info.sn,
+												);
+												const message = hasInfo
+													? t("notice.testSuccess", {
+															model: info.device_model ?? "?",
+															excerpts: countOf(0),
+															vocabulary: countOf(1),
+															recordings: countOf(2),
+														})
+													: t("notice.testSuccessNoInfo", { host: `${host}:${port}` });
+												resultEl.addClass("wescan-result-ok");
+												resultEl.setText(message);
+												new Notice(message, 6000);
+											} else {
+												const message = t("settings.test.failed", {
+													msg: result.error ?? "",
+												});
+												resultEl.addClass("wescan-result-error");
+												resultEl.setText(message);
+												new Notice(message, 8000);
+											}
+										} finally {
+											setBusy(false);
+											button.setButtonText(t("settings.test.btn"));
+										}
+									})();
+								});
 							});
 						},
 					},
@@ -265,6 +274,11 @@ export class WeScanSettingTab extends PluginSettingTab {
 							});
 						},
 					},
+				],
+			},
+			{
+				type: "group",
+				items: [
 					{
 						name: t("settings.about", { version: plugin.manifest.version }),
 						render: (setting) => {

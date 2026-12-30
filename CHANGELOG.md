@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.1
+
+Redesigned data manager and settings.
+
+- **Data manager** now browses in two levels: type first (**Excerpts / Vocabulary / Recordings**, each with a pending count), then source (**On pen / Local**). A **Cache** section only appears when items left the pen without being imported.
+- **Cleaner rows**: a title, a one-line preview (vocabulary entries show a definition excerpt instead of raw JSON) and only the actions that apply — **Import** for new items, **Open** and **Delete from pen** for imported ones. Checkboxes, selection toolbar and the long help text are gone.
+- **Import all** only imports items that are not imported yet, so it no longer creates duplicate ` (2)` files; **Delete imported from pen** counts only imported items.
+- **Settings**: pen address and port share one row, **Find pen** and **Test connection** are grouped under **Connection check** with a single result line, descriptions are shorter, and the version sits at the bottom.
+- Vocabulary previews are extracted by a small helper with its own unit test.
+
 ## 0.1.0
 
 First public release.
