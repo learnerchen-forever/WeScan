@@ -1,6 +1,6 @@
 {
   "name": "obsidian-wescan",
-  "version": "0.2.0",
+  "version": "0.1.5",
   "description": "Import excerpts, vocabulary, recordings and quick capture from supported smart pens into your Obsidian vault.",
   "license": "MIT",
   "main": "main.js",

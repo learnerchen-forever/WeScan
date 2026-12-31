@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0
+## 0.1.5
 
 - **Flashcard review** for imported vocabulary, matching PenSync's flashcard flow: scope filter (all / needs review / not mastered), tap to flip between word + phonetic + labels and definitions + examples, review/mastery marks saved per word, previous/next buttons and arrow-key navigation. Open it from the command palette or from **Data manager → Vocabulary → Local**. Vocabulary payloads are now stored with the import so cards work even after the cache drops them. The card fills most of the screen (88% of the viewport) with larger word and definition type, and the review modal uses Obsidian's theme colours so it follows the active light, dark or community theme.
 - **New icon**: the ribbon, command and data-manager view now use the new smart-pen mark derived from the PenSync app icon, replacing the old book icon; the quick-capture icon now matches PenSync's icon family.
