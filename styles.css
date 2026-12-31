@@ -476,65 +476,30 @@
 
 /* -- flashcard review modal ------------------------------------------------ */
 
+/* All colours come from Obsidian's theme variables so the modal, the card and
+   its text follow the active theme (light, dark, or a community theme). */
+
 .wescan-flash-modal {
-	--wflash-card-bg: #fcfaf7;
-	--wflash-card-bg-hover: #ffffff;
-	--wflash-card-text: #17231e;
-	--wflash-def-text: #1d2a25;
-	--wflash-muted: #5f7168;
-	--wflash-hint: #8a9a92;
-	--wflash-phonetic: #2b7a60;
-	--wflash-divider: #dce6e0;
-	--wflash-example-en: #2f3a34;
-	--wflash-example-cn: #6b7a73;
-	--wflash-example-border: #c8ddd3;
-	--wflash-tag-bg: #e7eee9;
-	--wflash-tag-text: #52635a;
-	--wflash-tag-accent-bg: #ddf1e6;
-	--wflash-tag-accent-text: #1f5d4a;
-	--wflash-tag-warn-bg: #fbebd2;
-	--wflash-tag-warn-text: #9a5b12;
-	--wflash-card-shadow: 0 10px 26px rgba(0, 0, 0, 0.2);
 	width: min(1280px, 88vw);
 	max-width: 88vw;
 	height: 88vh;
 	max-height: 88vh;
 	padding: 0;
-	border: none;
-	border-radius: 20px;
-	background: linear-gradient(145deg, #1f5d4a 0%, #256b54 100%);
-	color: #fff;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--modal-radius, 16px);
+	background: var(--background-primary);
+	color: var(--text-normal);
 	overflow: hidden;
-	box-shadow: 0 18px 48px rgba(6, 22, 17, 0.42);
-}
-
-/* Dark theme: the card sits on its own surface instead of the fixed light
-   paper, so the word, phonetics and definitions keep their contrast. */
-.theme-dark .wescan-flash-modal {
-	--wflash-card-bg: #1b2723;
-	--wflash-card-bg-hover: #223029;
-	--wflash-card-text: #ecf4f0;
-	--wflash-def-text: #dde8e2;
-	--wflash-muted: #9ab0a5;
-	--wflash-hint: #8fa69b;
-	--wflash-phonetic: #7fe0bd;
-	--wflash-divider: rgba(255, 255, 255, 0.14);
-	--wflash-example-en: #cddbd4;
-	--wflash-example-cn: #9db2a7;
-	--wflash-example-border: rgba(255, 255, 255, 0.22);
-	--wflash-tag-bg: rgba(255, 255, 255, 0.12);
-	--wflash-tag-text: #c4d8ce;
-	--wflash-tag-accent-bg: rgba(127, 224, 189, 0.18);
-	--wflash-tag-accent-text: #8fe7c6;
-	--wflash-tag-warn-bg: rgba(245, 190, 110, 0.18);
-	--wflash-tag-warn-text: #f3c57f;
-	--wflash-card-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
-	background: linear-gradient(145deg, #163b30 0%, #1c4b3d 100%);
+	box-shadow: var(--shadow-l, 0 18px 48px rgba(0, 0, 0, 0.35));
 }
 
 .wescan-flash-modal .modal-close-button {
-	color: #fff;
+	color: var(--text-muted);
 	z-index: 2;
+}
+
+.wescan-flash-modal .modal-close-button:hover {
+	color: var(--text-normal);
 }
 
 .wescan-flash-modal .wescan-flash-content {
@@ -544,7 +509,7 @@
 	max-height: 100%;
 	padding: 0;
 	overflow: hidden;
-	color: #fff;
+	color: var(--text-normal);
 }
 
 .wescan-flash-header {
@@ -563,14 +528,14 @@
 	font-size: 21px;
 	font-weight: 700;
 	line-height: 1.3;
-	color: #fff;
+	color: var(--text-normal);
 }
 
 .wescan-flash-sub {
 	margin-top: 4px;
 	font-size: 13.5px;
 	line-height: 1.4;
-	color: #b9d4c8;
+	color: var(--text-muted);
 }
 
 .wescan-flash-scopes {
@@ -583,11 +548,11 @@
 .wescan-flash-modal button.wescan-flash-chip {
 	height: auto;
 	padding: 7px 18px;
-	border: none;
+	border: 1px solid var(--background-modifier-border);
 	border-radius: 999px;
-	background: rgba(255, 255, 255, 0.14);
+	background: transparent;
 	box-shadow: none;
-	color: #d7e9e0;
+	color: var(--text-muted);
 	font-family: inherit;
 	font-size: 15px;
 	font-weight: 500;
@@ -596,13 +561,15 @@
 }
 
 .wescan-flash-modal button.wescan-flash-chip:hover {
-	background: rgba(255, 255, 255, 0.22);
+	background: var(--background-modifier-hover);
+	color: var(--text-normal);
 }
 
 .wescan-flash-modal button.wescan-flash-chip.is-active,
 .wescan-flash-modal button.wescan-flash-chip.is-active:hover {
-	background: #fff;
-	color: #1f5d4a;
+	border-color: var(--interactive-accent);
+	background: var(--interactive-accent);
+	color: var(--text-on-accent);
 	font-weight: 600;
 }
 
@@ -618,11 +585,11 @@
 	min-height: 0;
 	margin: 0 26px 14px;
 	padding: 0;
-	border: 1px solid var(--wflash-divider);
-	border-radius: 16px;
-	background: var(--wflash-card-bg);
-	box-shadow: var(--wflash-card-shadow);
-	color: var(--wflash-card-text);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-l, 14px);
+	background: var(--background-secondary);
+	box-shadow: none;
+	color: var(--text-normal);
 	font-family: inherit;
 	font-weight: 400;
 	line-height: normal;
@@ -633,7 +600,8 @@
 }
 
 .wescan-flash-modal button.wescan-flash-card:hover {
-	background: var(--wflash-card-bg-hover);
+	border-color: var(--background-modifier-border-hover, var(--interactive-accent));
+	background: var(--background-secondary);
 }
 
 .wescan-flash-front {
@@ -651,14 +619,14 @@
 	font-size: clamp(44px, 6.4vw, 92px);
 	font-weight: 700;
 	line-height: 1.1;
-	color: var(--wflash-card-text);
+	color: var(--text-normal);
 	word-break: break-word;
 }
 
 .wescan-flash-phonetic {
 	font-size: 22px;
 	line-height: 1.35;
-	color: var(--wflash-phonetic);
+	color: var(--text-accent);
 }
 
 .wescan-flash-labels,
@@ -678,28 +646,28 @@
 	align-items: center;
 	padding: 3px 12px;
 	border-radius: 999px;
-	background: var(--wflash-tag-bg);
-	color: var(--wflash-tag-text);
+	background: var(--background-modifier-hover);
+	color: var(--text-muted);
 	font-size: 14px;
 	font-weight: 500;
 	line-height: 1.5;
 }
 
 .wescan-flash-tag.is-accent {
-	background: var(--wflash-tag-accent-bg);
-	color: var(--wflash-tag-accent-text);
+	background: rgba(var(--color-green-rgb, 63, 185, 80), 0.16);
+	color: var(--text-success, var(--text-normal));
 }
 
 .wescan-flash-tag.is-warn {
-	background: var(--wflash-tag-warn-bg);
-	color: var(--wflash-tag-warn-text);
+	background: rgba(var(--color-orange-rgb, 255, 146, 0), 0.16);
+	color: var(--text-warning, var(--text-normal));
 }
 
 .wescan-flash-hint {
 	margin-top: 6px;
 	font-size: 14px;
 	line-height: 1.4;
-	color: var(--wflash-hint);
+	color: var(--text-faint);
 	text-align: center;
 }
 
@@ -725,18 +693,18 @@
 	font-size: 36px;
 	font-weight: 700;
 	line-height: 1.2;
-	color: var(--wflash-card-text);
+	color: var(--text-normal);
 }
 
 .wescan-flash-back-phonetic {
 	font-size: 19px;
-	color: var(--wflash-phonetic);
+	color: var(--text-accent);
 }
 
 .wescan-flash-divider {
 	flex: 0 0 1px;
 	height: 1px;
-	background: var(--wflash-divider);
+	background: var(--background-modifier-border);
 }
 
 .wescan-flash-scroll {
@@ -751,7 +719,7 @@
 	font-size: 15px;
 	font-weight: 600;
 	letter-spacing: 0.04em;
-	color: var(--wflash-muted);
+	color: var(--text-muted);
 }
 
 .wescan-flash-defs {
@@ -770,7 +738,7 @@
 	flex: 0 0 14px;
 	font-size: 22px;
 	line-height: 1.5;
-	color: var(--wflash-phonetic);
+	color: var(--text-accent);
 }
 
 .wescan-flash-def-text {
@@ -778,27 +746,27 @@
 	font-size: 22px;
 	font-weight: 400;
 	line-height: 1.6;
-	color: var(--wflash-def-text);
+	color: var(--text-normal);
 }
 
 .wescan-flash-example {
 	margin-bottom: 14px;
 	padding: 4px 0 4px 14px;
-	border-left: 3px solid var(--wflash-example-border);
+	border-left: 3px solid var(--background-modifier-border);
 }
 
 .wescan-flash-example-en {
 	font-size: 19px;
 	font-weight: 400;
 	line-height: 1.55;
-	color: var(--wflash-example-en);
+	color: var(--text-normal);
 }
 
 .wescan-flash-example-cn {
 	font-size: 17px;
 	font-weight: 400;
 	line-height: 1.55;
-	color: var(--wflash-example-cn);
+	color: var(--text-muted);
 }
 
 .wescan-flash-actions {
@@ -818,7 +786,6 @@
 	flex: 1 1 0;
 	height: 52px;
 	padding: 0 16px;
-	border: none;
 	border-radius: 999px;
 	font-family: inherit;
 	font-size: 17px;
@@ -827,28 +794,30 @@
 }
 
 .wescan-flash-modal button.wescan-flash-action.is-review {
-	background: var(--wflash-tag-warn-bg);
-	color: var(--wflash-tag-warn-text);
+	border: 1px solid var(--background-modifier-border);
+	background: rgba(var(--color-orange-rgb, 255, 146, 0), 0.16);
+	color: var(--text-warning, var(--text-normal));
 }
 
 .wescan-flash-modal button.wescan-flash-action.is-mastered {
-	background: #fff;
-	color: #1f5d4a;
+	border: 1px solid var(--interactive-accent);
+	background: var(--interactive-accent);
+	color: var(--text-on-accent);
 }
 
 .wescan-flash-modal button.wescan-flash-action:hover {
-	opacity: 0.9;
+	filter: brightness(1.06);
 }
 
 .wescan-flash-modal button.wescan-flash-nav-btn {
 	flex: 1 1 0;
 	height: 46px;
 	padding: 0 14px;
-	border: none;
+	border: 1px solid var(--background-modifier-border);
 	border-radius: 999px;
-	background: rgba(255, 255, 255, 0.16);
+	background: transparent;
 	box-shadow: none;
-	color: #fff;
+	color: var(--text-normal);
 	font-family: inherit;
 	font-size: 15px;
 	font-weight: 500;
@@ -856,7 +825,7 @@
 }
 
 .wescan-flash-modal button.wescan-flash-nav-btn:hover {
-	background: rgba(255, 255, 255, 0.26);
+	background: var(--background-modifier-hover);
 }
 
 .wescan-flash-empty {
@@ -877,32 +846,32 @@
 	width: 76px;
 	height: 76px;
 	border-radius: 50%;
-	background: rgba(255, 255, 255, 0.16);
-	color: #fff;
+	background: var(--background-modifier-hover);
+	color: var(--text-muted);
 }
 
 .wescan-flash-empty-title {
 	font-size: 20px;
 	font-weight: 700;
-	color: #fff;
+	color: var(--text-normal);
 }
 
 .wescan-flash-empty-hint {
 	max-width: 400px;
 	font-size: 15px;
 	line-height: 1.6;
-	color: #c5dcd2;
+	color: var(--text-muted);
 }
 
 .wescan-flash-modal button.wescan-flash-view-all {
 	height: auto;
 	margin-top: 6px;
 	padding: 10px 26px;
-	border: none;
+	border: 1px solid var(--interactive-accent);
 	border-radius: 999px;
-	background: #fff;
+	background: var(--interactive-accent);
 	box-shadow: none;
-	color: #1f5d4a;
+	color: var(--text-on-accent);
 	font-family: inherit;
 	font-size: 15px;
 	font-weight: 600;
