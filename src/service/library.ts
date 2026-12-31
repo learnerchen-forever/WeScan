@@ -33,6 +33,30 @@ export class LibraryStore {
 		return this.items.find((it) => it.id === id && it.type === type);
 	}
 
+	findByPath(path: string): LibraryItem | undefined {
+		return this.items.find((it) => it.path === path);
+	}
+
+	/**
+	 * Follow a rename/move done in Obsidian. Matches the file itself and
+	 * anything inside a renamed folder; keeps the pen `id` untouched so the
+	 * note and the device entry stay linked.
+	 */
+	renamePath(oldPath: string, newPath: string): boolean {
+		let changed = false;
+		const prefix = `${oldPath}/`;
+		for (const item of this.items) {
+			if (item.path === oldPath) {
+				item.path = newPath;
+				changed = true;
+			} else if (item.path.startsWith(prefix)) {
+				item.path = `${newPath}${item.path.slice(oldPath.length)}`;
+				changed = true;
+			}
+		}
+		return changed;
+	}
+
 	upsert(item: LibraryItem): void {
 		const index = this.items.findIndex((it) => it.id === item.id && it.type === item.type);
 		if (index >= 0) this.items[index] = item;
@@ -53,4 +77,12 @@ export class LibraryStore {
 	sortedByImportDesc(): LibraryItem[] {
 		return [...this.items].sort((a, b) => (b.importedAt ?? 0) - (a.importedAt ?? 0));
 	}
+}
+
+/** Current display name of a vault item, following renames of its path. */
+export function libraryDisplayTitle(item: LibraryItem): string {
+	const leaf = item.path.split("/").filter((part) => part.length > 0).pop() ?? "";
+	const dot = leaf.lastIndexOf(".");
+	const stem = dot > 0 ? leaf.slice(0, dot) : leaf;
+	return stem || item.title || "";
 }

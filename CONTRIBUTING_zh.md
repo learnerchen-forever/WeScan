@@ -6,16 +6,16 @@
 
 ```bash
 npm install
-npm run build     # 类型检查 + 生产打包（main.js）
-npm run lint      # Obsidian 社区插件 linter（eslint-plugin-obsidianmd）
+npm run build     # Obsidian linter + 类型检查 + 生产打包（main.js）
+npm run lint      # 单独运行 Obsidian 社区插件 linter（eslint-plugin-obsidianmd）
 npm test          # 针对模拟设备的协议、客户端与导入测试
 ```
 
 ## 项目结构
 
 - `src/protocol/` —— 帧编解码、FNV-1a、MD5/HMAC。
-- `src/service/` —— 设备客户端（当前为 EverSCAN 协议，含 TCP、心跳、下载）、发现、导入、实时笔记会话、本地记录。
-- `src/view/`、`src/modals/`、`src/settingsTab.ts` —— 界面。
+- `src/service/` —— 设备客户端（当前为 EverSCAN 协议，含 TCP、心跳、下载）、连接管理与空闲断开、发现、导入、单词解析、闪卡掌握状态、扫记会话、本地记录。
+- `src/view/`、`src/modals/`、`src/settingsTab.ts` —— 数据管理视图、闪卡复习、扫记入口与设置界面。
 - `src/i18n.ts` —— 中英文文案；界面语言跟随 Obsidian 的界面语言。
 - `tests/` —— 协议测试向量、模拟设备服务、客户端与导入测试。
 - `tools/` —— 发布元数据检查（`check-release.mjs`）、发布说明生成（`release-notes.mjs`）和 Gitee 镜像同步（`sync-gitee.mjs`），由 CI 与工作流调用；`sync-gitee.mjs` 支持 `DRY_RUN=true` 本地试跑。
@@ -32,10 +32,10 @@ WeScan 目前只实现了 EverSCAN 一种设备协议。其他厂家的扫译笔
 npm run check:release   # 版本号、versions.json 与更新说明
 npm run lint            # eslint-plugin-obsidianmd
 npm test
-npm run build           # 类型检查 + 生产打包
+npm run build           # Obsidian linter + 类型检查 + 生产打包
 ```
 
-CI 和发布流程会执行同样的检查。
+`npm run build` 会先执行 `eslint-plugin-obsidianmd` 检查，再类型检查并打包，所以每次构建都会经过社区规则校验。CI 和发布流程会执行同样的检查。
 
 ## 自动构建与发布（GitHub Actions）
 

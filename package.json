@@ -1,12 +1,12 @@
 {
   "name": "obsidian-wescan",
-  "version": "0.1.4",
-  "description": "Import excerpts, vocabulary, recordings and live notes from supported smart pens into your Obsidian vault.",
+  "version": "0.2.0",
+  "description": "Import excerpts, vocabulary, recordings and quick capture from supported smart pens into your Obsidian vault.",
   "license": "MIT",
   "main": "main.js",
   "scripts": {
     "dev": "node esbuild.config.mjs",
-    "build": "tsc --noEmit --skipLibCheck && node esbuild.config.mjs production",
+    "build": "eslint . && tsc --noEmit --skipLibCheck && node esbuild.config.mjs production",
     "typecheck": "tsc --noEmit --skipLibCheck",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",

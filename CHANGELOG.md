@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.0
+
+- **Flashcard review** for imported vocabulary, matching PenSync's flashcard flow: scope filter (all / needs review / not mastered), tap to flip between word + phonetic + labels and definitions + examples, review/mastery marks saved per word, previous/next buttons and arrow-key navigation. Open it from the command palette or from **Data manager → Vocabulary → Local**. Vocabulary payloads are now stored with the import so cards work even after the cache drops them.
+- **New icon**: the ribbon, command and data-manager view now use the new smart-pen mark derived from the PenSync app icon, replacing the old book icon; the quick-capture icon now matches PenSync's icon family.
+- **Terminology unified with PenSync**: 摘录 / 单词 / 录音 / 扫记 / 设备 (Excerpts / Vocabulary / Recordings / Quick capture / device) across the UI, settings, notices, README and contributing docs.
+- **Renamed notes stay linked**: a note renamed or moved in Obsidian updates its stored path via the vault rename event, and notes moved while Obsidian was closed are relinked by their frontmatter `wescan_id` / `wescan_type`. The device item stays matched by id, and the Local list shows the current file name instead of the original one.
+- **Automatic disconnect**: device operations share one connection; five minutes without activity closes it to save battery, closing the WeScan view disconnects immediately, and unloading the plugin closes it too. Quick capture keeps its own heartbeat connection and releases the manager connection when it starts.
+- **Community lint on every build**: `npm run build` now runs `eslint-plugin-obsidianmd` before type-checking and bundling.
+- Added unit tests for vocabulary parsing/card helpers, mastery state, library rename tracking and idle disconnect.
+
 ## 0.1.4
 
 - Removed direct file-system access: the plugin no longer imports `node:fs` or `node:path`. Recordings are downloaded into memory and written through `vault.createBinary()`, name-collision checks use the vault adapter, and recording filenames are parsed by a small pure helper.

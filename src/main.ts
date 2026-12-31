@@ -1,6 +1,6 @@
-import { MarkdownView, Notice, Plugin, type Editor, type WorkspaceLeaf } from "obsidian";
+import { MarkdownView, Notice, Plugin, TFile, type Editor, type WorkspaceLeaf } from "obsidian";
 import { t } from "./i18n";
-import { ICON_LIBRARY, ICON_LIVE, registerIcons } from "./icons";
+import { ICON_CARDS, ICON_LIVE, ICON_WESCAN, registerIcons } from "./icons";
 import {
 	discoverPen,
 	type DiscoveredPen,
@@ -15,10 +15,13 @@ import {
 	recordingFileName,
 	type ImporterHost,
 } from "./service/importer";
+import { PenConnection } from "./service/connection";
 import { HistoryStore } from "./service/history";
 import { LibraryStore } from "./service/library";
+import { VocabMasteryStore, type MasteryKind } from "./service/mastery";
 import { DeleteNotConfirmedError, PenClient } from "./service/penClient";
 import { RealtimeSession, type RealtimeEndReason } from "./service/realtime";
+import { buildVocabGroupsFromItems, type VocabGroupView } from "./service/vocab";
 import { WeScanSettingTab } from "./settingsTab";
 import {
 	DEFAULT_SETTINGS,
@@ -32,6 +35,7 @@ import {
 	type VocabularyItem,
 	type WeScanSettings,
 } from "./types";
+import { FlashcardModal } from "./view/flashcardModal";
 import { ManagerView, VIEW_TYPE_WESCAN_MANAGER } from "./view/managerView";
 
 export interface PenSnapshot {
@@ -74,6 +78,7 @@ interface PluginData {
 	settings?: Partial<WeScanSettings>;
 	library?: LibraryItem[];
 	history?: HistoryItem[];
+	vocabMastery?: unknown;
 }
 
 export default class WeScanPlugin extends Plugin implements ImporterHost {
@@ -81,6 +86,12 @@ export default class WeScanPlugin extends Plugin implements ImporterHost {
 	library = new LibraryStore();
 	/** Every pen item WeScan has ever listed, with its payload cached. */
 	history = new HistoryStore();
+	/** Per-word flashcard marks (mastered / needs review). */
+	mastery = new VocabMasteryStore();
+	/** Shared device connection, closed after five idle minutes or view close. */
+	connection = new PenConnection({
+		onIdleDisconnect: () => this.handleIdleDisconnect(),
+	});
 	/** Exposed to VaultImporter so validation errors follow the UI language. */
 	t: ImporterHost["t"] = (key, params) => t(key, params);
 	importer!: VaultImporter;
@@ -111,8 +122,24 @@ export default class WeScanPlugin extends Plugin implements ImporterHost {
 		this.registerCommands();
 		this.registerRibbons();
 		this.registerEditorIntegration();
+		// Keep imported library entries linked to their notes after renames.
+		this.registerEvent(
+			this.app.vault.on("rename", (file, oldPath) => {
+				void this.handleVaultRename(file.path, oldPath);
+			}),
+		);
+		// Notes moved while Obsidian was closed are relinked once frontmatter
+		// has been indexed.
+		this.registerEvent(
+			this.app.metadataCache.on("resolved", () => {
+				void this.reconcileLibraryPaths();
+			}),
+		);
 
-		this.app.workspace.onLayoutReady(() => this.decorateMarkdownViews());
+		this.app.workspace.onLayoutReady(() => {
+			this.decorateMarkdownViews();
+			void this.reconcileLibraryPaths();
+		});
 	}
 
 	onunload(): void {
@@ -121,6 +148,7 @@ export default class WeScanPlugin extends Plugin implements ImporterHost {
 			this.realtimeSession = null;
 			void session.stop();
 		}
+		void this.connection.close();
 	}
 
 	private async loadAll(): Promise<void> {
@@ -137,6 +165,7 @@ export default class WeScanPlugin extends Plugin implements ImporterHost {
 		this.settings.realtimeLineBreak = this.settings.realtimeLineBreak !== false;
 		this.library.load(raw?.library);
 		this.history.load(raw?.history);
+		this.mastery.load(raw?.vocabMastery);
 	}
 
 	async saveAll(): Promise<void> {
@@ -144,6 +173,7 @@ export default class WeScanPlugin extends Plugin implements ImporterHost {
 			settings: this.settings,
 			library: this.library.toJSON(),
 			history: this.history.toJSON(),
+			vocabMastery: this.mastery.toJSON(),
 		});
 	}
 
@@ -166,9 +196,17 @@ export default class WeScanPlugin extends Plugin implements ImporterHost {
 		this.addCommand({
 			id: "open-manager",
 			name: t("cmd.openManager"),
-			icon: ICON_LIBRARY,
+			icon: ICON_WESCAN,
 			callback: () => {
 				void this.activateManagerView();
+			},
+		});
+		this.addCommand({
+			id: "open-flashcards",
+			name: t("cmd.openFlashcards"),
+			icon: ICON_CARDS,
+			callback: () => {
+				this.openFlashcards();
 			},
 		});
 		this.addCommand({
@@ -182,7 +220,7 @@ export default class WeScanPlugin extends Plugin implements ImporterHost {
 	}
 
 	private registerRibbons(): void {
-		this.addRibbonIcon(ICON_LIBRARY, t("ribbon.manager"), () => {
+		this.addRibbonIcon(ICON_WESCAN, t("ribbon.manager"), () => {
 			void this.activateManagerView();
 		});
 		this.addRibbonIcon(ICON_LIVE, t("ribbon.realtime"), () => {
@@ -299,9 +337,9 @@ export default class WeScanPlugin extends Plugin implements ImporterHost {
 	/** Read the full pending queue from the pen. Read-only: no sync-state change. */
 	async fetchPenSnapshot(onStatus?: DiscoverOptions["onStatus"]): Promise<PenSnapshot> {
 		const pen = await this.locatePen(onStatus);
-		const client = new PenClient(pen.host, pen.port, this.settings.uid);
-		try {
-			await client.connect();
+		const client = await this.connection.acquire(pen.host, pen.port, this.settings.uid);
+		this.connection.touch();
+		{
 			let info = pen.info;
 			try {
 				const fresh = await client.deviceInfo();
@@ -334,6 +372,7 @@ export default class WeScanPlugin extends Plugin implements ImporterHost {
 				historyChanged = this.history.recordSeen(2, item, this.displayTitle(2, item), now) || historyChanged;
 			}
 			if (historyChanged) await this.saveAll();
+			this.connection.touch();
 			return {
 				address: { host: pen.host, port: pen.port },
 				info,
@@ -343,8 +382,6 @@ export default class WeScanPlugin extends Plugin implements ImporterHost {
 				recordings,
 				fetchedAt: now,
 			};
-		} finally {
-			await client.close();
 		}
 	}
 
@@ -359,29 +396,26 @@ export default class WeScanPlugin extends Plugin implements ImporterHost {
 			throw new Error(t("view.deleteNeedsImport"));
 		}
 		const pen = await this.locatePen();
-		const client = new PenClient(pen.host, pen.port, this.settings.uid);
+		const client = await this.connection.acquire(pen.host, pen.port, this.settings.uid);
+		this.connection.touch();
 		try {
-			await client.connect();
-			try {
-				await client.deleteItems(items);
-			} catch (err) {
-				if (err instanceof DeleteNotConfirmedError) {
-					throw new Error(
-						t("notice.deleteTimeout", { n: err.remaining, seconds: err.seconds }),
-					);
-				}
-				throw err;
+			await client.deleteItems(items);
+		} catch (err) {
+			if (err instanceof DeleteNotConfirmedError) {
+				throw new Error(
+					t("notice.deleteTimeout", { n: err.remaining, seconds: err.seconds }),
+				);
 			}
-			// Only record the deletion after the pen's own listing confirmed it.
-			const now = Date.now();
-			let changed = false;
-			for (const item of items) {
-				changed = this.history.markDeletedFromPen(item.id, item.type, now) || changed;
-			}
-			if (changed) await this.saveAll();
-		} finally {
-			await client.close();
+			throw err;
 		}
+		// Only record the deletion after the pen's own listing confirmed it.
+		const now = Date.now();
+		let changed = false;
+		for (const item of items) {
+			changed = this.history.markDeletedFromPen(item.id, item.type, now) || changed;
+		}
+		if (changed) await this.saveAll();
+		this.connection.touch();
 	}
 
 	/** Import selected items into the vault without touching pen sync state. */
@@ -392,48 +426,45 @@ export default class WeScanPlugin extends Plugin implements ImporterHost {
 		const summary: ImportSummary = { excerpts: 0, vocabulary: 0, recordings: 0, errors: [] };
 		let client: PenClient | null = null;
 		let succeeded = 0;
+		this.connection.touch();
 
-		try {
-			for (let i = 0; i < tasks.length; i++) {
-				const task = tasks[i];
-				onProgress?.(i + 1, tasks.length, this.displayTitle(task.type, task.item));
-				try {
-					if (task.type === 0) {
-						await this.importer.importExcerpt(task.item);
-						summary.excerpts += 1;
-					} else if (task.type === 1) {
-						await this.importer.importVocabulary(task.item as VocabularyItem, {
-							pronunciation: t("import.vocabPronunciation"),
-							definitions: t("import.vocabDefinitions"),
-							examples: t("import.vocabExamples"),
-							phrases: t("import.vocabPhrases"),
-							idioms: t("import.vocabIdioms"),
-							derivatives: t("import.vocabDerivatives"),
-							raw: t("import.vocabRaw"),
-							extras: t("import.extraFields"),
-						});
-						summary.vocabulary += 1;
-					} else {
-						if (!client) {
-							const pen = await this.locatePen();
-							client = new PenClient(pen.host, pen.port, this.settings.uid);
-							await client.connect();
-						}
-						const activeClient = client;
-						await this.importer.importRecording(task.item, (id, expectedSize) =>
-							activeClient.download(id, expectedSize),
-						);
-						summary.recordings += 1;
+		for (let i = 0; i < tasks.length; i++) {
+			const task = tasks[i];
+			onProgress?.(i + 1, tasks.length, this.displayTitle(task.type, task.item));
+			try {
+				if (task.type === 0) {
+					await this.importer.importExcerpt(task.item);
+					summary.excerpts += 1;
+				} else if (task.type === 1) {
+					await this.importer.importVocabulary(task.item as VocabularyItem, {
+						pronunciation: t("import.vocabPronunciation"),
+						definitions: t("import.vocabDefinitions"),
+						examples: t("import.vocabExamples"),
+						phrases: t("import.vocabPhrases"),
+						idioms: t("import.vocabIdioms"),
+						derivatives: t("import.vocabDerivatives"),
+						raw: t("import.vocabRaw"),
+						extras: t("import.extraFields"),
+					});
+					summary.vocabulary += 1;
+				} else {
+					if (!client) {
+						const pen = await this.locatePen();
+						client = await this.connection.acquire(pen.host, pen.port, this.settings.uid);
 					}
-					succeeded += 1;
-				} catch (err) {
-					summary.errors.push(
-						`${this.displayTitle(task.type, task.item)}: ${(err as Error).message}`,
+					const activeClient = client;
+					await this.importer.importRecording(task.item, (id, expectedSize) =>
+						activeClient.download(id, expectedSize),
 					);
+					summary.recordings += 1;
 				}
+				this.connection.touch();
+				succeeded += 1;
+			} catch (err) {
+				summary.errors.push(
+					`${this.displayTitle(task.type, task.item)}: ${(err as Error).message}`,
+				);
 			}
-		} finally {
-			if (client) await client.close();
 		}
 
 		if (succeeded === 0 && summary.errors.length > 0) {
@@ -482,7 +513,7 @@ export default class WeScanPlugin extends Plugin implements ImporterHost {
 	}
 
 	/**
-	 * Start listening for the pen's live note, or stop if already listening.
+	 * Start listening for the device's live note (quick capture), or stop if already listening.
 	 * `editorHint` lets the menu entry bind to the editor it was opened from.
 	 */
 	async toggleRealtime(editorHint?: Editor | null): Promise<void> {
@@ -503,6 +534,10 @@ export default class WeScanPlugin extends Plugin implements ImporterHost {
 		this.setStatusBar(t("status.realtimeConnecting"));
 		try {
 			const pen = await this.locatePen();
+			// Quick capture keeps its own heartbeat connection; release the
+			// manager connection first so only one socket is open at a time.
+			await this.connection.close();
+			this.notifyManagerViews();
 			const session = new RealtimeSession(async () => {
 				const client = new PenClient(pen.host, pen.port, this.settings.uid);
 				await client.connect();
@@ -570,5 +605,125 @@ export default class WeScanPlugin extends Plugin implements ImporterHost {
 		} else {
 			new Notice(t("notice.realtimeStopped", { count: this.realtimeInserted }), 6000);
 		}
+	}
+
+	// -- flashcards -------------------------------------------------------------
+
+	/** Word groups from the local vocabulary (imported notes), in import order. */
+	buildFlashcardGroups(): VocabGroupView[] {
+		const items: VocabularyItem[] = [];
+		for (const item of this.library.sortedByImportDesc()) {
+			if (item.type !== 1) continue;
+			const cached = this.history.find(item.id, 1)?.item;
+			const payload =
+				item.vocabulary ?? (cached && typeof cached === "object" ? (cached as VocabularyItem) : undefined);
+			if (payload) items.push(payload);
+		}
+		return buildVocabGroupsFromItems(items, (key) => this.mastery.status(key));
+	}
+
+	setVocabMastery(key: string, kind: MasteryKind): void {
+		if (!this.mastery.set(key, kind)) return;
+		void this.saveAll();
+	}
+
+	openFlashcards(): void {
+		new FlashcardModal(this).open();
+	}
+
+	// -- library linking after renames -----------------------------------------
+
+	/** Rename/move done inside Obsidian: follow the new path, keep the pen id. */
+	private async handleVaultRename(newPath: string, oldPath: string): Promise<void> {
+		if (!this.library.renamePath(oldPath, newPath)) return;
+		await this.saveAll();
+		this.notifyManagerViews();
+	}
+
+	/**
+	 * Match imported notes that moved while Obsidian/WeScan was closed by their
+	 * frontmatter `wescan_id` / `wescan_type`, and update the stored paths.
+	 */
+	async reconcileLibraryPaths(): Promise<boolean> {
+		const missing = this.library.items.filter(
+			(item) => item.type !== 2 && !this.app.vault.getAbstractFileByPath(item.path),
+		);
+		if (missing.length === 0) return false;
+		const wanted = new Map<string, LibraryItem[]>();
+		for (const item of missing) {
+			const key = `${item.type}:${item.id}`;
+			const list = wanted.get(key) ?? [];
+			list.push(item);
+			wanted.set(key, list);
+		}
+		const resolved = new Set<string>();
+		let changed = false;
+		for (const file of this.app.vault.getMarkdownFiles()) {
+			const cache = this.app.metadataCache.getFileCache(file);
+			const raw: unknown = cache?.frontmatter;
+			if (!raw || typeof raw !== "object") continue;
+			const fm = raw as Record<string, unknown>;
+			const idValue = fm["wescan_id"];
+			const id =
+				typeof idValue === "string"
+					? idValue.trim()
+					: typeof idValue === "number"
+						? String(idValue)
+						: "";
+			if (id.length === 0) continue;
+			const kind = fm["wescan_type"];
+			const type: ResourceType | null =
+				kind === "excerpt" ? 0 : kind === "vocabulary" ? 1 : null;
+			if (type === null) continue;
+			const key = `${type}:${id}`;
+			const list = wanted.get(key);
+			if (!list || resolved.has(key)) continue;
+			for (const item of list) {
+				if (this.app.vault.getAbstractFileByPath(item.path)) continue;
+				item.path = file.path;
+				changed = true;
+			}
+			resolved.add(key);
+		}
+		if (changed) {
+			await this.saveAll();
+			this.notifyManagerViews();
+		}
+		return changed;
+	}
+
+	async resolveLibraryFile(item: LibraryItem): Promise<TFile | null> {
+		const existing = this.app.vault.getAbstractFileByPath(item.path);
+		if (existing instanceof TFile) return existing;
+		await this.reconcileLibraryPaths();
+		const moved = this.app.vault.getAbstractFileByPath(item.path);
+		return moved instanceof TFile ? moved : null;
+	}
+
+	private notifyManagerViews(): void {
+		for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_WESCAN_MANAGER)) {
+			if (leaf.view instanceof ManagerView) leaf.view.onPluginDataChanged();
+		}
+	}
+
+	// -- connection lifecycle ---------------------------------------------------
+
+	get penConnected(): boolean {
+		return this.connection.connected;
+	}
+
+	get penAddressLabel(): string {
+		return this.connection.addressLabel;
+	}
+
+	private handleIdleDisconnect(): void {
+		new Notice(t("notice.idleDisconnected"), 6000);
+		this.notifyManagerViews();
+	}
+
+	/** Close the shared device connection (manager view closed, unload, ...). */
+	async disconnectPen(): Promise<void> {
+		await this.connection.close();
+		this.notifyManagerViews();
 	}
 }

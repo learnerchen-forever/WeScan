@@ -66,7 +66,7 @@ export class DeleteNotConfirmedError extends Error {
 		readonly seconds: number,
 		message?: string,
 	) {
-		super(message ?? `扫译笔未确认删除：等待 ${seconds} 秒后仍有 ${remaining} 条在队列中`);
+		super(message ?? `设备未确认删除：等待 ${seconds} 秒后仍有 ${remaining} 条在队列中`);
 		this.name = "DeleteNotConfirmedError";
 	}
 }
@@ -291,7 +291,7 @@ export class PenClient extends EventEmitter {
 		return new Promise<RespFrame>((resolve, reject) => {
 			const socket = this.socket;
 			if (!socket || !this.connected) {
-				reject(new Error("未连接扫译笔"));
+				reject(new Error("未连接设备"));
 				return;
 			}
 			const timer = window.setTimeout(() => {
@@ -329,7 +329,7 @@ export class PenClient extends EventEmitter {
 	): Promise<void> {
 		await this.ensureConnected();
 		const socket = this.socket;
-		if (!socket) throw new Error("未连接扫译笔");
+		if (!socket) throw new Error("未连接设备");
 		const payload = typeof data === "string" ? Buffer.from(data, "utf8") : Buffer.from(data);
 		socket.write(buildRequest(cmd, this.nextSerial(), payload, this.uid));
 		await new Promise<void>((resolve) => window.setTimeout(resolve, settleMs));
@@ -416,7 +416,7 @@ export class PenClient extends EventEmitter {
 		throw new DeleteNotConfirmedError(
 			remaining,
 			seconds,
-			lastError ? `扫译笔未确认删除：${lastError}` : undefined,
+			lastError ? `设备未确认删除：${lastError}` : undefined,
 		);
 	}
 
@@ -447,13 +447,13 @@ export class PenClient extends EventEmitter {
 	async syncExcerpts(timeoutMs = 10000): Promise<ExcerptItem[]> {
 		const resp = await this.request(Cmd.SYNC_EXCERPT, "0x00", timeoutMs);
 		if (resp.status !== 0) throw new Error(`SYNC_EXCERPT 失败：status=${resp.status}`);
-		return this.parseJson<ExcerptItem[]>(resp.data, "摘抄列表");
+		return this.parseJson<ExcerptItem[]>(resp.data, "摘录列表");
 	}
 
 	async syncVocabulary(timeoutMs = 10000): Promise<VocabularyItem[]> {
 		const resp = await this.request(Cmd.SYNC_VOCABULARY, "0x00", timeoutMs);
 		if (resp.status !== 0) throw new Error(`SYNC_VOCABULARY 失败：status=${resp.status}`);
-		return this.parseJson<VocabularyItem[]>(resp.data, "生词列表");
+		return this.parseJson<VocabularyItem[]>(resp.data, "单词列表");
 	}
 
 	async syncRecordings(timeoutMs = 10000): Promise<RecordingItem[]> {
@@ -478,7 +478,7 @@ export class PenClient extends EventEmitter {
 	): Promise<DownloadResult> {
 		await this.ensureConnected();
 		const socket = this.socket;
-		if (!socket) throw new Error("未连接扫译笔");
+		if (!socket) throw new Error("未连接设备");
 		const serial = this.nextSerial();
 		const hash = createHash("md5");
 

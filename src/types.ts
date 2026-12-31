@@ -48,13 +48,16 @@ export type ResourceType = 0 | 1 | 2;
 export interface LibraryItem {
 	id: string;
 	type: ResourceType;
+	/** Original title on the device; stays stable for matching the pen entry. */
 	title: string;
 	hash?: string;
 	size?: number;
 	createTime?: number;
 	importedAt: number;
-	/** Vault-relative path of the imported file. */
+	/** Current vault-relative path; updated when the note is renamed in Obsidian. */
 	path: string;
+	/** Full vocabulary payload kept for word cards, even after the cache evicts it. */
+	vocabulary?: VocabularyItem;
 }
 
 export interface LibraryData {

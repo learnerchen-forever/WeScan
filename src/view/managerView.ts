@@ -1,8 +1,9 @@
-import { ItemView, Notice, TFile, WorkspaceLeaf } from "obsidian";
+import { ItemView, Notice, WorkspaceLeaf } from "obsidian";
 import { t, I18nKey } from "../i18n";
-import { ICON_LIBRARY } from "../icons";
+import { ICON_WESCAN } from "../icons";
 import { confirmDialog } from "../modals/confirmModal";
 import { compactText, formatBytes, formatEpochMs, vocabularyPreview } from "../service/format";
+import { libraryDisplayTitle } from "../service/library";
 import type {
 	ExcerptItem,
 	LibraryItem,
@@ -70,6 +71,7 @@ export class ManagerView extends ItemView {
 	private statusText = "";
 	private errorText = "";
 	private refreshToken = 0;
+	private closed = false;
 
 	private headerEl!: HTMLElement;
 	private mainEl!: HTMLElement;
@@ -91,10 +93,11 @@ export class ManagerView extends ItemView {
 	}
 
 	getIcon(): string {
-		return ICON_LIBRARY;
+		return ICON_WESCAN;
 	}
 
 	async onOpen(): Promise<void> {
+		this.closed = false;
 		this.contentEl.empty();
 		this.contentEl.addClass("wescan-view");
 		this.headerEl = this.contentEl.createDiv({ cls: "wescan-header" });
@@ -105,14 +108,25 @@ export class ManagerView extends ItemView {
 	}
 
 	async onClose(): Promise<void> {
+		this.closed = true;
 		this.refreshToken += 1;
 		this.contentEl.empty();
+		// Closing the WeScan view releases the device connection right away.
+		void this.plugin.disconnectPen();
+	}
+
+	/** Called by the plugin when library paths, mastery or connection state changes. */
+	onPluginDataChanged(): void {
+		if (this.closed) return;
+		this.renderAll();
 	}
 
 	// -- data -----------------------------------------------------------------
 
 	async refresh(): Promise<void> {
 		if (this.loading || this.busy) return;
+		await this.plugin.reconcileLibraryPaths();
+		if (this.closed) return;
 		const token = ++this.refreshToken;
 		this.loading = true;
 		this.errorText = "";
@@ -248,7 +262,7 @@ export class ManagerView extends ItemView {
 
 		const snapshot = this.snapshot;
 		const label = left.createDiv({ cls: "wescan-conn" });
-		if (snapshot) {
+		if (snapshot && this.plugin.penConnected) {
 			const addr = `${snapshot.address.host}:${snapshot.address.port}`;
 			const info = snapshot.info ?? {};
 			const model = (info.device_model ?? "").trim();
@@ -481,13 +495,24 @@ export class ManagerView extends ItemView {
 			return;
 		}
 
+		if (this.type === 1) {
+			const cardCount = this.plugin.buildFlashcardGroups().length;
+			if (cardCount > 0) {
+				const toolbar = panel.createDiv({ cls: "wescan-toolbar" });
+				this.createActionButton(toolbar, t("view.flashcards", { n: cardCount }), "mod-cta", () => {
+					this.plugin.openFlashcards();
+				});
+			}
+		}
+
 		const list = panel.createDiv({ cls: "wescan-list" });
 		for (const item of items) {
 			const row = list.createDiv({ cls: "wescan-row" });
 			const main = row.createDiv({ cls: "wescan-row-main" });
 			main.createDiv({ cls: "wescan-row-title" }).createSpan({
 				cls: "wescan-row-name",
-				text: item.title || t("view.untitled"),
+				// Follows renames inside Obsidian: the note's current file name.
+				text: libraryDisplayTitle(item) || t("view.untitled"),
 			});
 			const meta = [formatBytes(item.size), item.path].filter((part) => part.length > 0).join(" · ");
 			main.createDiv({ cls: "wescan-row-meta", text: meta });
@@ -502,8 +527,8 @@ export class ManagerView extends ItemView {
 	// -- actions ----------------------------------------------------------------
 
 	private async openLocal(item: LibraryItem): Promise<void> {
-		const file = this.app.vault.getAbstractFileByPath(item.path);
-		if (file instanceof TFile) {
+		const file = await this.plugin.resolveLibraryFile(item);
+		if (file) {
 			await this.app.workspace.getLeaf(false).openFile(file);
 			return;
 		}

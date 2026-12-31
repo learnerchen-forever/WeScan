@@ -461,6 +461,7 @@ export class VaultImporter {
 		type: ResourceType,
 		vaultPath: string,
 		renamed: boolean,
+		vocabulary?: VocabularyItem,
 	): ImportOutcome {
 		const libraryItem: LibraryItem = {
 			id: item.id,
@@ -471,6 +472,7 @@ export class VaultImporter {
 			createTime: item.createTime,
 			importedAt: Date.now(),
 			path: vaultPath,
+			vocabulary,
 		};
 		this.host.library.upsert(libraryItem);
 		return { kind, id: item.id, path: vaultPath, renamed, libraryItem };
@@ -522,6 +524,7 @@ export class VaultImporter {
 			1,
 			vaultPath,
 			vaultPath !== normalizeVaultPath(`${folder}/${base}.md`),
+			item,
 		);
 		await this.host.saveLibrary();
 		return outcome;

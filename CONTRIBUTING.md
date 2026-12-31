@@ -6,16 +6,16 @@
 
 ```bash
 npm install
-npm run build     # type-check + production bundle (main.js)
-npm run lint      # Obsidian community-plugin linter (eslint-plugin-obsidianmd)
+npm run build     # Obsidian linter + type-check + production bundle (main.js)
+npm run lint      # run the Obsidian community-plugin linter on its own (eslint-plugin-obsidianmd)
 npm test          # protocol, client and importer tests against a mock pen
 ```
 
 ## Project layout
 
 - `src/protocol/` — frame encoding/decoding, FNV-1a, MD5/HMAC.
-- `src/service/` — pen client (TCP, heartbeat, downloads), discovery, importer, realtime session, library store.
-- `src/view/`, `src/modals/`, `src/settingsTab.ts` — UI.
+- `src/service/` — device client (TCP, heartbeat, downloads), connection lifecycle and idle disconnect, discovery, importer, vocabulary parser, flashcard mastery, quick-capture session, library store.
+- `src/view/`, `src/modals/`, `src/settingsTab.ts` — data manager view, flashcard review, quick capture entry points and settings UI.
 - `src/i18n.ts` — English and Chinese strings; the language follows Obsidian's UI language.
 - `tests/` — protocol vectors, a mock pen server, client and importer tests.
 - `tools/` — release metadata check (`check-release.mjs`), release-notes extraction (`release-notes.mjs`) and Gitee mirror sync (`sync-gitee.mjs`), used by CI and the workflows; `sync-gitee.mjs` supports `DRY_RUN=true` for a local trial run.
@@ -32,10 +32,10 @@ Commits and pull requests are welcome. Before pushing or opening a PR, run:
 npm run check:release   # versions, versions.json, release notes
 npm run lint            # eslint-plugin-obsidianmd
 npm test
-npm run build           # type-check + production bundle
+npm run build           # Obsidian linter + type-check + production bundle
 ```
 
-CI and the release workflow run the same checks.
+`npm run build` runs the `eslint-plugin-obsidianmd` check first, then type-checks and bundles, so every build is validated against the community rules. CI and the release workflow run the same checks.
 
 ## Automated build and release (GitHub Actions)
 

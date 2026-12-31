@@ -2,7 +2,7 @@
 // Local build machines without a working npm use the same ESBUILD_BINARY_PATH
 // workaround the main build uses.
 import esbuild from "esbuild";
-import { mkdirSync, readdirSync, rmSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -20,7 +20,7 @@ let failed = 0;
 for (const file of files) {
 	const outfile = join(outDir, file.replace(/\.ts$/, ".cjs"));
 	try {
-		await esbuild.build({
+		const result = await esbuild.build({
 			entryPoints: [join(testDir, file)],
 			outfile,
 			bundle: true,
@@ -30,8 +30,10 @@ for (const file of files) {
 			loader: { ".json": "json" },
 			// Obsidian code uses window.* timers; the test harness runs in Node.
 			banner: { js: "globalThis.window = globalThis.window || globalThis;" },
+			write: false,
 			logLevel: "silent",
 		});
+		for (const output of result.outputFiles ?? []) writeFileSync(outfile, output.contents);
 	} catch (err) {
 		console.error(`BUILD FAIL ${file}\n${err}`);
 		failed += 1;
